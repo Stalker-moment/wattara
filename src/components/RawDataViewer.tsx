@@ -34,6 +34,7 @@ export default function RawDataViewer({
     date: string;
     source: DisaggregationResult;
     reload: number;
+    failed?: boolean;
     values: {
       hour: number;
       current: number | null;
@@ -100,7 +101,13 @@ export default function RawDataViewer({
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setCurrents({ date, source: sourceData, reload, values: [] });
+          setCurrents({
+            date,
+            source: sourceData,
+            reload,
+            failed: true,
+            values: [],
+          });
       });
     return () => controller.abort();
   }, [sourceData, date, hoursKey, reload]);
@@ -174,10 +181,13 @@ export default function RawDataViewer({
       </p>
       {!!missingHours.length && (
         <p className="panel-note" role="status">
-          {currentReady
-            ? "Arus dilengkapi dari rata-rata sampel log asli jika tersedia. Arahkan ke nilai untuk melihat jumlah sampel. Tanda — berarti arus belum tersedia. API harus menyediakan log bertanggal sesuai pilihan; log terbaru tidak menggantikan tanggal lama."
-            : "Melengkapi arus dari log sensor asli… Tabel tetap dapat digunakan."}{" "}
-          Tidak memakai perkiraan P/V.
+          {!currentReady
+            ? "Memeriksa arus dari log sensor…"
+            : currents?.failed
+              ? "Gagal mengambil log arus. Tekan Segarkan untuk mencoba lagi."
+              : !currents?.values.some((value) => value.current != null)
+                ? `Arus untuk ${date} tidak ditemukan dalam log yang dikembalikan server. Pemuatan selesai, tetapi data arus tanggal ini tidak tersedia sehingga kolom tetap —. Backend perlu menyediakan avgCurrent atau log historis pada tanggal tersebut.`
+                : `Arus ditemukan untuk ${currents.values.filter((value) => value.current != null).length} dari ${missingHours.length} jam yang diperiksa. Jam tanpa sampel tetap —. Nilai mengikuti rata-rata sampel asli yang tersedia, dengan cakupan yang dapat terbatas.`}
         </p>
       )}
       <div className="raw-controls">
