@@ -4479,3 +4479,8 @@ pre {
   .raw-scope-toggle { width: 100%; }
   .raw-scope-toggle button { flex: 1 1 auto; justify-content: center; }
 }
+.history-share-controls { display:flex; gap:4px; padding:4px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-code); }
+.history-share-controls button { min-height:44px; border:0; background:transparent; color:var(--text-secondary); border-radius:8px; padding:8px 16px; font-size:12px; }
+.history-share-controls button[aria-pressed="true"] { background:var(--accent-bg); color:var(--accent); }
+.history-donut-center strong { font-size:clamp(21px,2.2vw,32px); }
+@media(max-width:600px) { .history-share-controls { width:100%; } .history-share-controls button { flex:1; } }

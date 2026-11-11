@@ -32,10 +32,16 @@ import {
   type ChartOptions,
 } from "chart.js";
 import { Line, Doughnut, Bar } from "react-chartjs-2";
-import { KOS_APPLIANCES } from "@/lib/apiConfig";
+import { KOS_APPLIANCES, PLN_RATE_PER_KWH } from "@/lib/apiConfig";
 import { historyChartPoints } from "@/lib/historyData";
 import { useChartTheme } from "@/lib/theme";
 import type { DisaggregationResult } from "@/types/alin";
+const rupiah = (energy: number) =>
+  new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(energy * PLN_RATE_PER_KWH);
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -348,13 +354,14 @@ export default memo(function HistoryVisualizations({
           enabled: shares.length > 0,
           callbacks: {
             label: (context) =>
-              ` ${format(context.parsed, 4)} kWh · ${format(total ? (context.parsed / total) * 100 : 0, 1)}%`,
+              ` ${format(context.parsed, 4)} kWh · ${format(total ? (context.parsed / total) * 100 : 0, 1)}% · ${rupiah(context.parsed)}`,
           },
         },
       },
     }),
     [tooltip, shares.length, total],
   );
+  const [shareMode, setShareMode] = useState<"percent" | "cost">("percent");
   const residual =
     data.metadata.unidentifiedKwh ??
     data.applianceBreakdown.find((a) => a.id === "unidentified")?.totalKwh ??
@@ -372,11 +379,26 @@ export default memo(function HistoryVisualizations({
             </span>
             <h2 id="device-breakdown-title">Estimasi kontribusi perangkat</h2>
           </div>
-          <span>
-            {minute
-              ? "Profil nominal · energi selama rentang terpilih"
-              : "Buka rincian menit untuk mengisi estimasi perangkat"}
-          </span>
+          <div
+            className="history-share-controls"
+            role="group"
+            aria-label="Tampilan kontribusi"
+          >
+            <button
+              type="button"
+              aria-pressed={shareMode === "percent"}
+              onClick={() => setShareMode("percent")}
+            >
+              Persentase
+            </button>
+            <button
+              type="button"
+              aria-pressed={shareMode === "cost"}
+              onClick={() => setShareMode("cost")}
+            >
+              Biaya (Rp)
+            </button>
+          </div>
         </div>
         <div className="history-device-grid">
           {appliances.map((app) => {
@@ -390,7 +412,11 @@ export default memo(function HistoryVisualizations({
               >
                 <div className="history-device-top">
                   <span>
-                    {minute ? `${format(share, 1)}%` : "Perlu data menit"}
+                    {minute
+                      ? shareMode === "cost"
+                        ? rupiah(metric?.totalKwh ?? 0)
+                        : `${format(share, 1)}%`
+                      : "Perlu data menit"}
                   </span>
                   <Icon size={19} />
                 </div>
@@ -411,6 +437,10 @@ export default memo(function HistoryVisualizations({
                   />
                 </div>
                 <dl>
+                  <div>
+                    <dt>Estimasi biaya</dt>
+                    <dd>{minute ? rupiah(metric?.totalKwh ?? 0) : "—"}</dd>
+                  </div>
                   <div>
                     <dt>Energi</dt>
                     <dd>
@@ -506,10 +536,20 @@ export default memo(function HistoryVisualizations({
           <div className="history-donut-canvas">
             <Doughnut data={doughnut} options={donutOptions} />
             <div className="history-donut-center">
-              <strong>{format(total)}</strong>
-              <span>kWh terukur</span>
+              <strong>
+                {shareMode === "cost" ? rupiah(total) : format(total)}
+              </strong>
+              <span>
+                {shareMode === "cost"
+                  ? "estimasi biaya rentang"
+                  : "kWh terukur"}
+              </span>
             </div>
           </div>
+          <p className="history-donut-caption">
+            Biaya = energi × {rupiah(1)}/kWh. Estimasi mengikuti tarif aplikasi,
+            termasuk residual.
+          </p>
           <div className="history-share-legend">
             {shares.map((share) => (
               <div key={share.name}>
@@ -518,7 +558,9 @@ export default memo(function HistoryVisualizations({
                   {share.name}
                 </span>
                 <strong>
-                  {format(total ? (share.value / total) * 100 : 0, 1)}%
+                  {shareMode === "cost"
+                    ? rupiah(share.value)
+                    : `${format(total ? (share.value / total) * 100 : 0, 1)}%`}
                 </strong>
               </div>
             ))}

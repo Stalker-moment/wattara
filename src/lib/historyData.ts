@@ -119,7 +119,9 @@ export function normalizeHistory(
         avgPower,
         usageKwh,
         avgVoltage: optional(row.avgVoltage),
-        avgCurrent: optional(row.avgCurrent),
+        avgCurrent: optional(
+          row.avgCurrent ?? row.current ?? row.averageCurrent,
+        ),
         pf: optional(row.pf ?? row.avgPf),
         apparentPower: optional(row.apparentPower),
         reactivePower: optional(row.reactivePower),

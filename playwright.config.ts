@@ -3,7 +3,7 @@ export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
   workers: 6,
-  use: { baseURL: "http://localhost:3001", headless: true },
+  use: { baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3001", headless: true },
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 1100 } } },
     {

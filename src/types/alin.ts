@@ -39,6 +39,10 @@ export interface DisaggregatedPoint {
   actualPower: number;
   actualVoltage: number;
   actualCurrent: number;
+  actualCurrentAvailable?: boolean;
+  currentSource?: "aggregate" | "raw-logs";
+  currentSampleCount?: number;
+  currentCoverageComplete?: boolean;
   apparentPower: number;
   reactivePower: number;
   pf: number;

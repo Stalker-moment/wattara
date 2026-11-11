@@ -164,3 +164,13 @@ Validasi: 26 uji unit solver/prefix-sums (`npm test`), 68 uji browser Playwright
 ## Data sensor Detailed
 
 Menu Tampilan menyediakan Detailed · menit & sampel. Pilih jam untuk memuat maksimum satu jam agregat menit, lalu klik jumlah sampel untuk melihat timestamp detik, daya, tegangan, arus, PF, frekuensi dan energi meter kumulatif. JSON/unduhan sampel terpisah tersedia. Endpoint backend logs hanya menerima limit; route lokal raw-logs mengambil maksimum 500 log terbaru dan UI memfilter menit dalam WIB. Ini bukan pencarian historis lengkap: jumlah sampel ditemukan dapat lebih kecil dari sampleCount agregat. Cakupan waktu dan keterbatasan ditampilkan; tidak ada interpolasi atau sampel buatan. Backend dan direktori asli tidak diubah. Validasi perubahan: build/lint berhasil dan 8 pengujian browser fitur raw data pada desktop, tablet dan mobile lolos.
+
+## Persentase biaya dan arus mentah — 11 November 2026
+
+Riwayat menyediakan pilihan Persentase / Biaya (Rp) pada kontribusi perangkat dan proporsi energi. Kartu selalu menyertakan estimasi biaya. Nilai berasal dari energi per perangkat dikali PLN_RATE_PER_KWH, termasuk residual pada legenda; ini estimasi berdasarkan tarif aplikasi, bukan tarif pelanggan yang telah diverifikasi. Persentase energi teralokasi model tetap terpisah dari tampilan biaya.
+
+Normalisasi riwayat menerima avgCurrent/current/averageCurrent dan mempertahankan penanda ketersediaan, sehingga nol terukur berbeda dari arus yang tidak dikirim. Tabel raw otomatis melengkapi arus yang hilang melalui route /api/kos/current. Satu batch maksimum 10.000 log diminta per tanggal, diringkas di server, lalu disaring lagi berdasarkan timestamp WIB. Hanya sampel dengan tanggal dan jam yang sesuai dipakai. Angka berasal dari rata-rata sampel arus asli, tidak dihitung dari P/V. Jumlah sampel dan peringatan cakupan terbatas tersedia pada tooltip nilai. JSON dan unduhan turut menyertakan sumber dan jumlah sampel. Pembacaan tidak mengubah energi atau menjalankan ulang solver.
+
+Batas server yang diamati: permintaan historis 9 November mengembalikan log 11 November. Arus untuk rentang yang tidak tercakup tetap —. Backend produksi perlu menyediakan filter historis yang benar atau avgCurrent pada agregat agar data lama bisa dilengkapi. Contoh tanggal 11 November pukul 10 dan 11 WIB berhasil memuat rata-rata arus dari sampel asli, dengan cakupan terbatas.
+
+Validasi: 28 unit dan 84 uji browser pada empat viewport lolos, lint file yang diubah serta build produksi berhasil. Browser diuji terhadap build produksi lokal port 3011 menggunakan PLAYWRIGHT_BASE_URL=http://localhost:3011.

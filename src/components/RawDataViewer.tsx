@@ -29,7 +29,81 @@ export default function RawDataViewer({
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [notice, setNotice] = useState("");
-  const data = propData ?? loaded;
+  const sourceData = propData ?? loaded;
+  const [currents, setCurrents] = useState<{
+    date: string;
+    source: DisaggregationResult;
+    reload: number;
+    values: {
+      hour: number;
+      current: number | null;
+      count: number;
+      complete: boolean;
+    }[];
+  } | null>(null);
+  const missingHours = (sourceData?.points ?? [])
+    .filter(
+      (p) =>
+        p.actualCurrentAvailable === false ||
+        (p.actualCurrentAvailable !== true &&
+          p.actualPower > 0 &&
+          p.actualCurrent === 0),
+    )
+    .map((p) => Number(p.label.slice(0, 2)))
+    .filter(Number.isInteger);
+  const currentReady =
+    currents?.source === sourceData &&
+    currents?.date === date &&
+    currents?.reload === reload;
+  const data = useMemo(() => {
+    if (!sourceData || !currentReady || !currents) return sourceData;
+    return {
+      ...sourceData,
+      points: sourceData.points.map((p) => {
+        if (p.actualCurrentAvailable === true || p.actualCurrent > 0) return p;
+        const value = currents.values.find(
+          (v) => v.hour === Number(p.label.slice(0, 2)),
+        );
+        return value?.current != null
+          ? {
+              ...p,
+              actualCurrent: value.current,
+              actualCurrentAvailable: true,
+              currentSource: "raw-logs" as const,
+              currentSampleCount: value.count,
+              currentCoverageComplete: value.complete,
+            }
+          : p;
+      }),
+    };
+  }, [sourceData, currentReady, currents]);
+  const hoursKey = missingHours.join(",");
+  useEffect(() => {
+    if (!sourceData || !hoursKey) return;
+    const controller = new AbortController();
+    fetch(
+      `/api/kos/current?date=${date}&hours=${hoursKey}${reload ? "&refresh=1" : ""}`,
+      { signal: controller.signal },
+    )
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Arus tidak tersedia");
+        return res.json();
+      })
+      .then((json) => {
+        if (!controller.signal.aborted)
+          setCurrents({
+            date,
+            source: sourceData,
+            reload,
+            values: json.points ?? [],
+          });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setCurrents({ date, source: sourceData, reload, values: [] });
+      });
+    return () => controller.abort();
+  }, [sourceData, date, hoursKey, reload]);
   useEffect(() => {
     if (propData) return;
     const controller = new AbortController();
@@ -98,6 +172,14 @@ export default function RawDataViewer({
         residual; identitas perangkat tidak ditentukan dari rata-rata per jam.
         Nilai S, D, dan PF dalam hasil model dapat merupakan nilai turunan.
       </p>
+      {!!missingHours.length && (
+        <p className="panel-note" role="status">
+          {currentReady
+            ? "Arus dilengkapi dari rata-rata sampel log asli jika tersedia. Arahkan ke nilai untuk melihat jumlah sampel. Tanda — berarti arus belum tersedia. API harus menyediakan log bertanggal sesuai pilihan; log terbaru tidak menggantikan tanggal lama."
+            : "Melengkapi arus dari log sensor asli… Tabel tetap dapat digunakan."}{" "}
+          Tidak memakai perkiraan P/V.
+        </p>
+      )}
       <div className="raw-controls">
         <label>
           Tanggal
@@ -245,13 +327,23 @@ export default function RawDataViewer({
                       <td
                         className="raw-current-value"
                         title={
-                          p.actualPower > 0 && p.actualCurrent === 0
-                            ? "Arus tidak tersedia pada agregat API ini"
-                            : undefined
+                          p.actualCurrentAvailable === false ||
+                          (p.actualCurrentAvailable !== true &&
+                            p.actualPower > 0 &&
+                            p.actualCurrent === 0)
+                            ? "Arus tidak tersedia pada agregat dan log sensor"
+                            : p.currentSource === "raw-logs"
+                              ? `Rata-rata ${p.currentSampleCount} sampel arus asli${p.currentCoverageComplete ? "" : " · cakupan log terbatas"}`
+                              : "Arus dari agregat API"
                         }
                       >
-                        {p.actualPower > 0 && p.actualCurrent === 0
-                          ? "—"
+                        {p.actualCurrentAvailable === false ||
+                        (p.actualCurrentAvailable !== true &&
+                          p.actualPower > 0 &&
+                          p.actualCurrent === 0)
+                          ? !currentReady && missingHours.length
+                            ? "Memuat…"
+                            : "—"
                           : p.actualCurrent.toFixed(3)}
                       </td>
                       <td className="raw-energy-value">

@@ -638,3 +638,20 @@ test("computeEnergyPrefixSums on full 1440 minutely points matches measured tota
   assert.equal(midValue1, midValue2);
   assert.equal(prefix.cumTotal[1439], endValue1);
 });
+
+test("raw current averages only genuine samples in the requested WIB hour", () => {
+ const {aggregateRawCurrent}=load("./src/lib/rawCurrent.ts");
+ const rows=[{createdAt:"2026-11-08T17:00:00Z",current:0},{createdAt:"2026-11-08T17:00:03Z",current:"0.4"},{createdAt:"2026-11-08T17:00:06Z",current:null},{createdAt:"2026-11-08T17:00:09Z",current:-1},{createdAt:"2026-11-09T17:00:00Z",current:99}];
+ const value=aggregateRawCurrent(rows,"2026-11-09",0);
+ assert.equal(value.current,0.2);assert.equal(value.count,2);assert.equal(value.complete,false);
+ assert.equal(aggregateRawCurrent(rows,"2026-11-07",0).current,null);
+ assert.equal(aggregateRawCurrent([],"2026-11-09",0).current,null);
+});
+test("history retains supplied current aliases and distinguishes unavailable current from measured zero",()=>{
+ const {normalizeHistory}=load("./src/lib/historyData.ts");
+ const period={granularity:"hourly",date:"2026-11-09",year:2026,month:11};
+ const rows=normalizeHistory({hours:[{hour:0,avgPower:42,current:0.2},{hour:1,avgPower:0,avgCurrent:0},{hour:2,avgPower:42}]},period);
+ assert.equal(rows[0].avgCurrent,0.2);assert.equal(rows[1].avgCurrent,0);assert.equal(rows[2].avgCurrent,undefined);
+ const result=runNmfDisaggregation(rows,"hourly","2026-11-09",1);
+ assert.equal(result.points[1].actualCurrentAvailable,true);assert.equal(result.points[2].actualCurrentAvailable,false);
+});
