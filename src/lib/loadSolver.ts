@@ -63,24 +63,50 @@ export const DEFAULT_SIGNATURES: Signature[] = KOS_APPLIANCES.flatMap((a) => {
     nonActive: d,
     tolerance: a.id === "setrika" ? 0.22 : 0.16,
   };
-  return a.id === "charger_laptop"
-    ? [
-        {
-          ...base,
-          mode: "Baterai penuh / ringan",
-          power: 16,
-          nonActive: (16 * d) / a.nominalWatt,
-          tolerance: 0.35,
-        },
-        base,
-        {
-          ...base,
-          mode: "Pengisian tinggi",
-          power: 65,
-          nonActive: (65 * d) / a.nominalWatt,
-        },
-      ]
-    : [base];
+  if (a.id === "charger_laptop") {
+    return [
+      {
+        ...base,
+        mode: "Baterai penuh / ringan",
+        power: 16,
+        nonActive: (16 * d) / a.nominalWatt,
+        tolerance: 0.35,
+      },
+      base,
+      {
+        ...base,
+        mode: "Pengisian tinggi",
+        power: 65,
+        nonActive: (65 * d) / a.nominalWatt,
+      },
+    ];
+  }
+  if (a.id === "setrika") {
+    return [
+      {
+        ...base,
+        mode: "Siklus termostat",
+        power: 200,
+        nonActive: 10,
+        tolerance: 0.32,
+      },
+      {
+        ...base,
+        mode: "Nominal",
+        power: a.nominalWatt,
+        nonActive: 15,
+        tolerance: 0.25,
+      },
+      {
+        ...base,
+        mode: "Pemanasan tinggi",
+        power: 440,
+        nonActive: 20,
+        tolerance: 0.20,
+      },
+    ];
+  }
+  return [base];
 });
 export function validSignatures(value: unknown): value is Signature[] {
   return (
@@ -157,7 +183,7 @@ export function solveLoad(
     });
     return fit;
   }
-  const scale = [Math.max(2, p * 0.025), Math.max(3, d * 0.08)];
+  const scale = [Math.max(2, p * 0.025), Math.max(6, Math.max(d * 0.12, p * 0.05))];
   const target = [p / scale[0], hasElectrical ? d / scale[1] : 0];
   const groups = KOS_APPLIANCES.map((a) =>
     signatures.filter((s) => s.applianceId === a.id),
