@@ -2,22 +2,31 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, RotateCcw, Fan, Laptop, Smartphone } from "lucide-react";
+
 const devices = [
-  { name: "Kipas", power: 42, color: "var(--accent)", icon: Fan },
-  { name: "Laptop", power: 52, color: "var(--success)", icon: Laptop },
-  { name: "HP", power: 22, color: "var(--warning)", icon: Smartphone },
+  { name: "Kipas", power: 42, color: "#06b6d4", icon: Fan },
+  { name: "Laptop", power: 52, color: "#6366f1", icon: Laptop },
+  { name: "HP", power: 22, color: "#f59e0b", icon: Smartphone },
 ];
+
 export default function ConceptPreview() {
   const [enabled, setEnabled] = useState([true, true, false]);
   const total = devices.reduce(
     (sum, d, i) => sum + (enabled[i] ? d.power : 0),
     0,
   );
+  const activeCount = enabled.filter(Boolean).length;
+
   return (
-    <section className="intro-demo" aria-label="Ilustrasi penjumlahan beban">
+    <section
+      className="intro-demo ed-concept"
+      aria-label="Ilustrasi penjumlahan beban"
+    >
       <div className="intro-demo-plot">
         <div className="demo-caption">
-          <span className="demo-tag">Satu pembacaan, beberapa beban</span>
+          <span className="demo-tag">
+            Simulasi interaktif · penjumlahan linier
+          </span>
           <button
             className="demo-reset"
             aria-label="Reset ilustrasi"
@@ -41,17 +50,19 @@ export default function ConceptPreview() {
             />
           ))}
           {devices.map((d, i) => {
-            const height = enabled[i] ? d.power * 1.6 : 3;
+            const height = enabled[i] ? d.power * 1.6 : 4;
+            const y = 213 - height;
             return (
               <g key={d.name}>
                 <rect
+                  className="ed-anim-bar"
                   x={85 + i * 79}
-                  y={213 - height}
+                  y={y}
                   width="44"
                   height={height}
-                  rx="5"
+                  rx="8"
                   fill={d.color}
-                  opacity={enabled[i] ? 1 : 0.2}
+                  opacity={enabled[i] ? 0.92 : 0.16}
                 />
                 <text
                   x={107 + i * 79}
@@ -63,13 +74,14 @@ export default function ConceptPreview() {
                   {d.name}
                 </text>
                 <text
+                  className="ed-anim-label mono"
                   x={107 + i * 79}
-                  y={202 - height}
+                  y={y - 10}
                   textAnchor="middle"
-                  fill="var(--text-primary)"
+                  fill={enabled[i] ? "var(--text-primary)" : "var(--text-muted)"}
                   fontSize="12"
                 >
-                  {enabled[i] ? d.power : 0}
+                  {enabled[i] ? `${d.power}` : "0"}
                 </text>
               </g>
             );
@@ -83,17 +95,20 @@ export default function ConceptPreview() {
             const before = devices
               .slice(0, i)
               .reduce((sum, b, j) => sum + (enabled[j] ? b.power : 0), 0);
+            const h = enabled[i] ? d.power * 1.6 : 0;
+            const y = 213 - (before + (enabled[i] ? d.power : 0)) * 1.6;
             return (
-              enabled[i] && (
-                <rect
-                  key={d.name}
-                  x="365"
-                  y={213 - (before + d.power) * 1.6}
-                  width="44"
-                  height={d.power * 1.6}
-                  fill={d.color}
-                />
-              )
+              <rect
+                key={d.name}
+                className="ed-anim-bar"
+                x="365"
+                y={y}
+                width="44"
+                height={h}
+                rx="4"
+                fill={d.color}
+                opacity={enabled[i] ? 0.95 : 0}
+              />
             );
           })}
           <text
@@ -106,12 +121,13 @@ export default function ConceptPreview() {
             Total
           </text>
           <text
+            className="ed-anim-label mono"
             x="387"
-            y={202 - total * 1.6}
+            y={Math.max(26, 200 - total * 1.6)}
             textAnchor="middle"
             fill="var(--text-primary)"
             fontSize="14"
-            fontWeight="600"
+            fontWeight="650"
           >
             {total} W
           </text>
@@ -129,15 +145,16 @@ export default function ConceptPreview() {
         </p>
       </div>
       <div className="intro-demo-copy">
-        <p className="course-type">Coba konsepnya</p>
+        <p className="course-type">Coba konsepnya secara langsung</p>
         <h2>
           Beban bergabung.
           <br />
           Pola tetap bisa dibaca.
         </h2>
         <p>
-          Nyalakan contoh perangkat di bawah. Sensor membaca totalnya; model
-          berusaha memperkirakan bagian tiap perangkat.
+          Nyalakan atau matikan contoh perangkat di bawah. Sensor hanya membaca
+          jumlah akhirnya; model aljabar linier mengurai kembali porsi setiap
+          perangkat.
         </p>
         <div className="demo-switches">
           {devices.map((d, i) => {
@@ -159,8 +176,8 @@ export default function ConceptPreview() {
         </div>
         <div className="demo-result">
           <span>
-            Total ilustrasi
-            <strong>
+            Total ilustrasi ({activeCount} aktif)
+            <strong className="mono">
               {total}
               <small> W</small>
             </strong>
@@ -171,7 +188,7 @@ export default function ConceptPreview() {
           </p>
         </div>
         <Link className="text-link" href="/teori">
-          Pahami model NMF <ArrowRight size={14} />
+          Eksplorasi ruang vektor di Lab Aljabar Linier <ArrowRight size={14} />
         </Link>
       </div>
     </section>

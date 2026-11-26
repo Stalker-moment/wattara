@@ -1,6 +1,12 @@
 import { DisaggregationResult, RealtimeAnalysis } from "@/types/alin";
 import { KOS_APPLIANCES, PLN_RATE_PER_KWH, KOS_DEVICE_ID } from "./apiConfig";
-import { solveLoad, DEFAULT_SIGNATURES, type Signature } from "./loadSolver";
+import {
+  solveLoad,
+  DEFAULT_SIGNATURES,
+  type LoadFit,
+  type Signature,
+} from "./loadSolver";
+
 export interface RawSeriesPoint {
   label: string;
   periodKey?: string;
@@ -11,17 +17,40 @@ export interface RawSeriesPoint {
   avgPower: number;
   avgVoltage?: number;
   avgCurrent?: number;
+  actualCurrentAvailable?: boolean;
   usageKwh?: number;
   pf?: number;
   apparentPower?: number;
   reactivePower?: number;
 }
+
+export interface DisaggregationOptions {
+  signatures?: Signature[];
+  temporalSmoothing?: boolean;
+}
+
+function activeIdsOf(fit: LoadFit): Set<string> {
+  const ids = new Set<string>();
+  if (fit.quality === "unknown" || fit.quality === "idle") return ids;
+  for (const [id, watt] of Object.entries(fit.powers)) {
+    if (watt >= 2) ids.add(id);
+  }
+  return ids;
+}
+
 export function runNmfDisaggregation(
   series: RawSeriesPoint[],
   granularity: DisaggregationResult["metadata"]["granularity"],
   timeframeLabel: string,
   stepDurationHours: number,
+  options?: DisaggregationOptions,
 ): DisaggregationResult {
+  const signatures = options?.signatures?.length
+    ? options.signatures
+    : DEFAULT_SIGNATURES;
+  const temporalSmoothing = Boolean(options?.temporalSmoothing);
+  const coarse = !["minutely"].includes(granularity);
+
   const totals = KOS_APPLIANCES.map((a) => ({
     id: a.id,
     name: a.name,
@@ -37,26 +66,81 @@ export function runNmfDisaggregation(
     peakWatt: 0,
     activeCount: 0,
   }));
-  let measured = 0,
-    error = 0,
-    unknownKwh = 0;
-  // Identical electrical readings have identical fits; energy accounting stays per minute.
-  const fits = new Map<string, ReturnType<typeof solveLoad>>();
-  const points = series.map((item) => {
+
+  // Pass 1: single-frame bounded NNLS with memoization for identical electrical inputs.
+  const fitsCache = new Map<string, LoadFit>();
+  const inputs = series.map((item) => {
     const p = Math.max(0, Number(item.avgPower) || 0);
     const apparent =
       item.apparentPower ??
       (item.avgVoltage && item.avgCurrent
         ? item.avgVoltage * item.avgCurrent
         : undefined);
-    // Coarse averages cannot identify simultaneous devices. Keep energy unassigned.
-    const coarse = !["minutely"].includes(granularity);
-    const key = JSON.stringify([p, apparent ?? null, item.pf ?? null]);
-    let fit = coarse ? undefined : fits.get(key);
-    if (!coarse && !fit) {
-      fit = solveLoad({ power: p, apparent, pf: item.pf });
-      fits.set(key, fit);
+    return { p, apparent, pf: item.pf };
+  });
+
+  const frameFits: (LoadFit | undefined)[] = inputs.map((inp) => {
+    if (coarse) return undefined;
+    const key = JSON.stringify([inp.p, inp.apparent ?? null, inp.pf ?? null]);
+    let fit = fitsCache.get(key);
+    if (!fit) {
+      fit = solveLoad(
+        { power: inp.p, apparent: inp.apparent, pf: inp.pf },
+        signatures,
+      );
+      fitsCache.set(key, fit);
     }
+    return fit;
+  });
+
+  // Pass 2 (optional): Two-neighbor temporal continuity regularization to reduce 1-minute chattering.
+  const finalFits = [...frameFits];
+  if (!coarse && temporalSmoothing && series.length >= 3) {
+    const frameActive = frameFits.map((f) => (f ? activeIdsOf(f) : new Set<string>()));
+    for (let i = 1; i < series.length - 1; i++) {
+      const inp = inputs[i];
+      if (inp.p < 5) continue;
+      const prev = frameActive[i - 1];
+      const next = frameActive[i + 1];
+      const cur = frameActive[i];
+      const sharedPrior = new Set<string>();
+      for (const id of prev) {
+        if (next.has(id)) sharedPrior.add(id);
+      }
+      if (!sharedPrior.size) continue;
+      let differs = false;
+      for (const id of sharedPrior) {
+        if (!cur.has(id)) {
+          differs = true;
+          break;
+        }
+      }
+      if (!differs) {
+        for (const id of cur) {
+          if (!sharedPrior.has(id)) {
+            differs = true;
+            break;
+          }
+        }
+      }
+      if (differs) {
+        finalFits[i] = solveLoad(
+          { power: inp.p, apparent: inp.apparent, pf: inp.pf },
+          signatures,
+          undefined,
+          sharedPrior,
+        );
+      }
+    }
+  }
+
+  let measured = 0,
+    error = 0,
+    unknownKwh = 0;
+
+  const points = series.map((item, idx) => {
+    const { p, apparent } = inputs[idx];
+    const fit = finalFits[idx];
     const powers = coarse
       ? Object.fromEntries(KOS_APPLIANCES.map((a) => [a.id, 0]))
       : fit!.powers;
@@ -84,7 +168,8 @@ export function runNmfDisaggregation(
       actualPower: p,
       actualVoltage: item.avgVoltage || 0,
       actualCurrent: item.avgCurrent ?? 0,
-      actualCurrentAvailable: item.avgCurrent != null,
+      actualCurrentAvailable:
+        item.actualCurrentAvailable ?? item.avgCurrent != null,
       apparentPower: s,
       reactivePower: Math.sqrt(Math.max(0, s * s - p * p)),
       pf: s ? p / s : 0,
@@ -92,10 +177,12 @@ export function runNmfDisaggregation(
       powers: { ...powers, unidentified: Math.max(0, p - assigned) },
     };
   });
+
   const assigned = totals.reduce((s, a) => s + a.totalKwh, 0);
   totals.forEach((a) => {
     a.percentage = measured ? (a.totalKwh / measured) * 100 : 0;
   });
+
   return {
     metadata: {
       deviceId: KOS_DEVICE_ID,
@@ -133,6 +220,47 @@ export function runNmfDisaggregation(
     points,
   };
 }
+
+/**
+ * Re-runs disaggregation purely client-side on an already-fetched DisaggregationResult
+ * (e.g. applying browser-calibrated profiles or temporal smoothing without extra API calls).
+ */
+export function reanalyzeDisaggregationResult(
+  source: DisaggregationResult,
+  options: DisaggregationOptions,
+): DisaggregationResult {
+  if (source.metadata.granularity !== "minutely") return source;
+  const series: RawSeriesPoint[] = source.points.map((p) => ({
+    label: p.label,
+    periodKey: p.periodKey,
+    durationHours: p.durationHours ?? 1 / 60,
+    sampleCount: p.sampleCount,
+    maxPower: p.maxPower,
+    timestamp: p.timestamp,
+    avgPower: p.solverInput?.power ?? p.actualPower,
+    avgVoltage: p.actualVoltage,
+    avgCurrent: p.actualCurrentAvailable === false ? undefined : p.actualCurrent,
+    actualCurrentAvailable: p.actualCurrentAvailable,
+    apparentPower: p.solverInput?.apparent,
+    pf: p.solverInput?.pf,
+    usageKwh: p.usageKwh,
+  }));
+  const recomputed = runNmfDisaggregation(
+    series,
+    source.metadata.granularity,
+    source.metadata.timeframeLabel,
+    1 / 60,
+    options,
+  );
+  return {
+    ...recomputed,
+    metadata: {
+      ...recomputed.metadata,
+      generatedAt: source.metadata.generatedAt,
+    },
+  };
+}
+
 export function analyzeRealtimeLoad(
   log: Record<string, unknown> | null,
   signatures: Signature[] = DEFAULT_SIGNATURES,

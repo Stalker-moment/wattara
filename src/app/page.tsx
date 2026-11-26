@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
   Activity,
   Layers,
   BookOpen,
@@ -8,13 +9,17 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import ConceptPreview from "@/components/ConceptPreview";
+import LandingPrinciples from "@/components/LandingPrinciples";
+import TeamSection from "@/components/TeamSection";
+import Reveal from "@/components/Reveal";
+
 const modules = [
   {
     href: "/realtime",
     title: "Ikuti listrik yang sedang dipakai.",
-    type: "Monitor & kalibrasi",
+    type: "01 · Monitor & kalibrasi",
     description:
-      "Baca jejak daya sensor, periksa perkiraan perangkat, lalu kenalkan pola beban kosmu.",
+      "Baca jejak daya sensor tiap 2 detik, kalibrasikan perangkat kosmu, dan uji akurasi deteksi lewat Confusion Matrix.",
     icon: Activity,
     cta: "Buka monitor",
     cover: "trace",
@@ -22,9 +27,9 @@ const modules = [
   {
     href: "/riwayat",
     title: "Lihat pemakaian dari waktu ke waktu.",
-    type: "Riwayat energi",
+    type: "02 · Riwayat & animasi solver",
     description:
-      "Telusuri data per menit, kontribusi perangkat, dan energi yang belum teridentifikasi.",
+      "Telusuri 1.440 menit sehari penuh, haluskan transisi termostat, dan putar proyeksi matriks langkah demi langkah.",
     icon: Layers,
     cta: "Telusuri riwayat",
     cover: "bars",
@@ -32,9 +37,9 @@ const modules = [
   {
     href: "/teori",
     title: "Pahami aljabar di balik estimasi.",
-    type: "Metode & matematika",
+    type: "03 · Metode & lab vektor",
     description:
-      "Kenali matriks V, W, dan H, cara solver bekerja, serta batas informasi dari satu sensor.",
+      "Eksplorasi plot vektor 2D (P, D), heatmap kemiripan kosinus matriks H, dan perbandingan Bounded NNLS vs Lee–Seung.",
     icon: BookOpen,
     cta: "Pelajari metodenya",
     cover: "matrix",
@@ -42,17 +47,25 @@ const modules = [
   {
     href: "/raw-data",
     title: "Periksa langsung angka sensornya.",
-    type: "Eksplorasi data",
+    type: "04 · Audit data mentah",
     description:
-      "Bandingkan pembacaan sensor dan keluaran model melalui tabel dan JSON yang bisa diunduh.",
+      "Bandingkan pembacaan detik PZEM-004T dan keluaran model melalui tabel serta JSON yang dapat diunduh.",
     icon: Database,
     cta: "Periksa data",
     cover: "table",
   },
 ];
+
+const facts = [
+  { value: "1 → 5", label: "Satu sensor PZEM-004T mengurai lima beban kos" },
+  { value: "1.440", label: "Menit per hari dianalisis tanpa tebakan agregat" },
+  { value: "0,3%", label: "Residual 13 Nov setelah multi-mode termostat setrika" },
+  { value: "rank 2", label: "Ruang fitur [P, D] dengan transparansi ambiguitas" },
+];
+
 function Cover({ kind }: { kind: string }) {
   return (
-    <div className={`course-cover ${kind}-cover`} aria-hidden="true">
+    <div className={`course-cover ed-cover ${kind}-cover`} aria-hidden="true">
       {kind === "trace" ? (
         <svg viewBox="0 0 440 220">
           <path
@@ -119,9 +132,9 @@ function Cover({ kind }: { kind: string }) {
             </thead>
             <tbody>
               {[
-                ["08:00", "42.0", "0.20", "0.95"],
-                ["08:01", "94.0", "0.46", "0.93"],
-                ["08:02", "350.0", "1.59", "1.00"],
+                ["09:01", "364.7", "1.75", "0.98"],
+                ["09:10", "222.4", "1.10", "0.96"],
+                ["12:43", "241.5", "1.14", "0.97"],
               ].map((row) => (
                 <tr key={row[0]}>
                   {row.map((v, i) => (
@@ -140,91 +153,132 @@ function Cover({ kind }: { kind: string }) {
             ? "Energi terukur → estimasi kontribusi"
             : kind === "matrix"
               ? "Faktorisasi matriks nonnegatif"
-              : "Data terukur → pemeriksaan hasil"}{" "}
-        · ilustrasi
+              : "Data terukur → pemeriksaan hasil"}
       </span>
     </div>
   );
 }
+
 export default function Home() {
   return (
-    <div className="academy-home">
-      <section className="academy-hero">
-        <p className="hero-kicker">
-          <BookOpen size={15} /> Aljabar linear, lewat listrik sehari-hari.
-        </p>
+    <div className="academy-home ed-home">
+      {/* Open, borderless editorial hero — calm typography & generous whitespace */}
+      <section className="ed-hero">
+        <p className="ed-eyebrow">Aljabar Linier · Eksperimen Energi Kos</p>
         <h1>
           Satu sensor.
           <br />
           Kenali <span>pola bebannya.</span>
         </h1>
-        <p>
-          Dari pembacaan PZEM-004T sampai faktorisasi matriks NMF. Pantau
-          listrik kos, kalibrasikan perangkat, dan pahami cara model mengurai
-          dayanya.
+        <p className="ed-hero-lead">
+          Dari pembacaan PZEM-004T sampai faktorisasi matriks nonnegatif.
+          Pantau listrik kos, kalibrasikan perangkat, dan pahami cara aljabar
+          linier mengurai dayanya.
         </p>
-        <div className="hero-actions">
-          <Link className="btn-primary" href="/realtime">
-            Buka monitor <ArrowRight size={16} />
+        <div className="hero-actions ed-hero-actions">
+          <Link className="btn-primary ed-pill" href="/realtime">
+            Buka monitor <ArrowRight size={15} />
           </Link>
-          <a className="btn-ghost" href="#pilih-percobaan">
+          <a className="btn-ghost ed-pill" href="#pilih-percobaan">
             Jelajahi eksperimen
           </a>
         </div>
+
+        {/* Hairline typographic summary strip (no heavy boxes) */}
+        <dl className="ed-facts" aria-label="Ringkasan eksperimen">
+          {facts.map((fact) => (
+            <div key={fact.value}>
+              <dt className="mono">{fact.value}</dt>
+              <dd>{fact.label}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
-      <ConceptPreview />
-      <section className="academy-section" id="pilih-percobaan">
-        <div className="section-title">
-          <p className="eyebrow">Wattara / Energi kos</p>
-          <h2>
-            Satu sensor.
-            <br />
-            Empat cara membaca datanya.
-          </h2>
-          <p>
-            Mulai dari pengukuran, lanjutkan dengan penjelasan dan pemeriksaan
-            hasil.
-          </p>
-        </div>
-        <div className="course-grid">
-          {modules.map((m) => {
+
+      {/* Interactive linear-combination preview */}
+      <Reveal>
+        <ConceptPreview />
+      </Reveal>
+
+      {/* Clean 2x2 editorial module grid */}
+      <section className="ed-section" id="pilih-percobaan">
+        <Reveal>
+          <div className="ed-section-head">
+            <div>
+              <p className="ed-eyebrow">Wattara · Ruang Kerja</p>
+              <h2>
+                Satu sensor.
+                <br />
+                Empat cara membaca datanya.
+              </h2>
+            </div>
+            <p className="ed-section-lead">
+              Mulai dari pengukuran langsung, telusuri riwayat sehari penuh,
+              pelajari aljabarnya di lab vektor, hingga audit angka mentah.
+            </p>
+          </div>
+        </Reveal>
+
+        <div className="ed-module-grid">
+          {modules.map((m, idx) => {
             const Icon = m.icon;
             return (
-              <Link className="course-card" href={m.href} key={m.href}>
-                <Cover kind={m.cover} />
-                <div className="course-copy">
-                  <p className="course-type">
-                    <Icon size={14} />
-                    {m.type}
-                  </p>
-                  <h3>{m.title}</h3>
-                  <p>{m.description}</p>
-                  <span className="course-link">
-                    {m.cta}
-                    <ArrowRight size={15} />
-                  </span>
-                </div>
-              </Link>
+              <Reveal key={m.href} delay={idx * 60}>
+                <Link className="ed-module-card" href={m.href}>
+                  <Cover kind={m.cover} />
+                  <div className="ed-module-body">
+                    <div className="ed-module-meta">
+                      <span className="course-type">
+                        <Icon size={14} />
+                        {m.type}
+                      </span>
+                      <span className="ed-arrow" aria-hidden="true">
+                        <ArrowUpRight size={16} />
+                      </span>
+                    </div>
+                    <h3>{m.title}</h3>
+                    <p>{m.description}</p>
+                    <span className="course-link">
+                      {m.cta}
+                      <ArrowRight size={15} />
+                    </span>
+                  </div>
+                </Link>
+              </Reveal>
             );
           })}
         </div>
       </section>
-      <section className="practice-banner">
-        <div className="practice-visual">
-          <SlidersHorizontal size={25} />
-        </div>
-        <div>
-          <p className="course-type">Mulai dari perangkatmu sendiri</p>
-          <h3>Profil yang baik dimulai dari pengukuran.</h3>
-          <p>
-            Kalibrasikan satu beban pada satu waktu. Bedakan laptop saat baterai
-            penuh dan saat mengisi.
-          </p>
-        </div>
-        <Link href="/realtime#kalibrasi" className="btn-primary">
-          Kalibrasi perangkat <ArrowRight size={15} />
-        </Link>
-      </section>
+
+      {/* Clean hairline principles accordion */}
+      <Reveal>
+        <LandingPrinciples />
+      </Reveal>
+
+      {/* Quiet calibration callout */}
+      <Reveal>
+        <section className="practice-banner ed-banner">
+          <div className="practice-visual">
+            <SlidersHorizontal size={23} />
+          </div>
+          <div>
+            <p className="course-type">Mulai dari perangkatmu sendiri</p>
+            <h3>Profil yang baik dimulai dari pengukuran.</h3>
+            <p>
+              Kalibrasikan satu beban pada satu waktu, simpan sebagai JSON, lalu
+              uji akurasinya di Riwayat dan Evaluasi Ground Truth.
+            </p>
+          </div>
+          <Link href="/realtime#kalibrasi" className="btn-primary ed-pill">
+            Kalibrasi perangkat <ArrowRight size={15} />
+          </Link>
+        </section>
+      </Reveal>
+
+      {/* 6-member student team profiles */}
+      <TeamSection />
+
+      {/* Quiet academic closing note */}
       <div className="closing-note">
         <BookOpen size={18} />
         <p>

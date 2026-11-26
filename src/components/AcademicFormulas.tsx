@@ -1,21 +1,27 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useMemo } from "react";
 import katex from "katex";
-import { BookOpen, Sparkles, CheckCircle2 } from "lucide-react";
+import { BookOpen } from "lucide-react";
+import { KOS_APPLIANCES } from "@/lib/apiConfig";
+import { DEFAULT_SIGNATURES } from "@/lib/loadSolver";
+import { analyzeDictionaryMatrix } from "@/lib/linearAlgebraAnalysis";
 
-function MathDisplay({ math, display = true }: { math: string; display?: boolean }) {
-  const [html, setHtml] = useState("");
-
-  useEffect(() => {
+function MathDisplay({
+  math,
+  display = true,
+}: {
+  math: string;
+  display?: boolean;
+}) {
+  const html = useMemo(() => {
     try {
-      const rendered = katex.renderToString(math, {
+      return katex.renderToString(math, {
         displayMode: display,
-        throwOnError: false
+        throwOnError: false,
       });
-      setHtml(rendered);
     } catch {
-      setHtml(math);
+      return math;
     }
   }, [math, display]);
 
@@ -23,177 +29,257 @@ function MathDisplay({ math, display = true }: { math: string; display?: boolean
 }
 
 export default function AcademicFormulas() {
+  const dictionary = useMemo(
+    () => analyzeDictionaryMatrix(DEFAULT_SIGNATURES),
+    [],
+  );
+
   return (
     <div className="space-y-8">
-      
       {/* Header Banner */}
       <div className="glass-card rounded-2xl p-6 sm:p-8 space-y-3 border-l-4 border-l-indigo-500">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 text-[var(--accent)] text-xs font-semibold">
           <BookOpen className="w-3.5 h-3.5" />
-          <span>METODOLOGI & ALJABAR LINIER (ALIN)</span>
+          <span>METODOLOGI &amp; ALJABAR LINIER (ALIN)</span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-[var(--text-primary)]">
-          Formulasi Matematis Non-Negative Matrix Factorization (NMF)
+          Formulasi Matematis NMF Tersupervisi &amp; Bounded NNLS
         </h2>
         <p className="text-sm text-[var(--text-secondary)] max-w-4xl leading-relaxed">
-          Disagregasi beban listrik tanpa intervensi fisik (NILM) diselesaikan melalui faktorisasi matriks agregat multi-fitur sensor PZEM menjadi matriks aktivasi temporal dan matriks tanda tangan peralatan tanpa melanggar batasan fisik non-negatif.
+          Disagregasi beban listrik non-intrusif (NILM) memodelkan pembacaan
+          agregat satu sensor PZEM-004T sebagai kombinasi linier nonnegatif dari
+          vektor tanda tangan perangkat pada ruang fitur dua dimensi{" "}
+          <MathDisplay math="(P, D) \in \mathbb{R}_+^2" display={false} />.
         </p>
       </div>
 
-      {/* Persamaan 1: Dekomposisi Matriks */}
+      {/* Persamaan 1: Ruang Fitur Independen & Matriks Observasi */}
       <div className="glass-card rounded-2xl p-6 space-y-4">
         <div className="flex items-center space-x-3">
-          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-500/20 text-[var(--accent)] font-bold text-xs">1</span>
-          <h3 className="text-lg font-bold text-[var(--text-primary)]">Dekomposisi Matriks Observasi</h3>
+          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-indigo-500/20 text-[var(--accent)] font-bold text-xs">
+            1
+          </span>
+          <h3 className="text-lg font-bold text-[var(--text-primary)]">
+            Ruang Fitur Independen &amp; Faktorisasi Matriks V ≈ W × H
+          </h3>
         </div>
 
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-          Diberikan matriks konsumsi agregat sensor PZEM-004T <MathDisplay math="V \in \mathbb{R}_{+}^{N \times M}" display={false} /> di mana <MathDisplay math="N" display={false} /> adalah jumlah sampel waktu (menit, jam, hari, dll) dan <MathDisplay math="M = 3" display={false} /> fitur kelistrikan: Daya Nyata (<MathDisplay math="P" display={false} />), Daya Semu (<MathDisplay math="S = V \cdot I" display={false} />), dan Daya Reaktif (<MathDisplay math="Q = \sqrt{S^2 - P^2}" display={false} />). Matriks <MathDisplay math="V" display={false} /> difaktorkan menjadi hasil kali dua matriks berdimensi rendah:
+          Sensor PZEM-004T mengukur daya aktif{" "}
+          <MathDisplay math="P" display={false} /> (Watt) dan daya semu{" "}
+          <MathDisplay math="S = V_{\text{rms}} \cdot I_{\text{rms}}" display={false} />{" "}
+          (VA). Karena <MathDisplay math="S" display={false} /> bergantung secara
+          kuadratik pada daya aktif dan nonaktif (
+          <MathDisplay math="S^2 = P^2 + D^2" display={false} />), vektor fitur
+          independen yang dicocokkan solver memiliki dimensi{" "}
+          <MathDisplay math="M = 2" display={false} />:
         </p>
 
         <div className="katex-box text-center">
-          <MathDisplay math="V \approx W \times H" />
+          <MathDisplay math="v_i = \begin{bmatrix} P_i & D_i \end{bmatrix} \in \mathbb{R}_+^{1 \times 2}, \qquad D_i = \sqrt{\max\!\left(0,\, S_i^2 - P_i^2\right)}" />
+        </div>
+
+        <div className="katex-box text-center">
+          <MathDisplay math="V \approx W H, \qquad V \in \mathbb{R}_+^{N \times 2}, \; W \in \mathbb{R}_+^{N \times K}, \; H \in \mathbb{R}_+^{K \times 2}" />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
           <div className="p-3.5 rounded-xl bg-white/[0.02] border border-[var(--border-subtle)] space-y-1">
-            <span className="font-bold text-[var(--accent)] font-mono">V (N × 3)</span>
-            <p className="text-[var(--text-secondary)]">Matriks data agregat terukur: Daya Nyata <MathDisplay math="P" display={false} />, Daya Semu <MathDisplay math="S" display={false} />, dan Daya Reaktif <MathDisplay math="Q" display={false} />.</p>
+            <span className="font-bold text-[var(--accent)] font-mono">
+              V (N × 2)
+            </span>
+            <p className="text-[var(--text-secondary)]">
+              Matriks observasi sensor per menit: daya aktif{" "}
+              <MathDisplay math="P" display={false} /> dan daya nonaktif{" "}
+              <MathDisplay math="D" display={false} /> (mencakup daya reaktif{" "}
+              <MathDisplay math="Q" display={false} /> dan distorsi harmonisa SMPS).
+            </p>
           </div>
           <div className="p-3.5 rounded-xl bg-white/[0.02] border border-[var(--border-subtle)] space-y-1">
-            <span className="font-bold text-[var(--info)] font-mono">W (N × 5)</span>
-            <p className="text-[var(--text-secondary)]">Matriks koefisien aktivasi temporal per waktu untuk masing-masing 5 peralatan kamar kos.</p>
+            <span className="font-bold text-[var(--info)] font-mono">
+              W (N × K)
+            </span>
+            <p className="text-[var(--text-secondary)]">
+              Matriks koefisien aktivasi temporal. Untuk setiap perangkat aktif,
+              koefisien dibatasi di sekitar 1:{" "}
+              <MathDisplay math="w_k \in [1-\tau_k,\, 1+\tau_k]" display={false} />.
+            </p>
           </div>
           <div className="p-3.5 rounded-xl bg-white/[0.02] border border-[var(--border-subtle)] space-y-1">
-            <span className="font-bold text-[var(--success)] font-mono">H (5 × 3)</span>
-            <p className="text-[var(--text-secondary)]">Matriks tanda tangan beban basis (Power Signature): <MathDisplay math="[P_{\text{basis}}, S_{\text{basis}}, Q_{\text{basis}}]" display={false} />.</p>
+            <span className="font-bold text-[var(--success)] font-mono">
+              H ({dictionary.basisCount} × 2) — Dikunci
+            </span>
+            <p className="text-[var(--text-secondary)]">
+              Kamus tanda tangan tetap{" "}
+              <MathDisplay math="h_k = [P_k,\, D_k]" display={false} /> untuk 5
+              perangkat kos (termasuk multi-mode laptop &amp; siklus termostat
+              setrika).
+            </p>
           </div>
         </div>
       </div>
 
-      {/* Persamaan 2: Fungsi Kerugian & Aturan Multiplikatif */}
+      {/* Persamaan 2: Teorema Rank-Nullity & Bounded NNLS Coordinate Projection */}
       <div className="glass-card rounded-2xl p-6 space-y-4">
         <div className="flex items-center space-x-3">
-          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-cyan-500/20 text-[var(--info)] font-bold text-xs">2</span>
-          <h3 className="text-lg font-bold text-[var(--text-primary)]">Fungsi Objektif & Aturan Pembaruan Multiplikatif</h3>
+          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-cyan-500/20 text-[var(--info)] font-bold text-xs">
+            2
+          </span>
+          <h3 className="text-lg font-bold text-[var(--text-primary)]">
+            Rank–Nullity, Proyeksi Koordinat Bounded NNLS, &amp; Fondasi Lee–Seung
+          </h3>
         </div>
 
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-          Optimasi diselesaikan dengan meminimalkan norma Frobenius antara matriks observasi <MathDisplay math="V" display={false} /> dan aproksimasi rekonstruksi <MathDisplay math="WH" display={false} />:
+          Karena jumlah peralatan <MathDisplay math="K = 5" display={false} />{" "}
+          lebih besar dari jumlah fitur independen{" "}
+          <MathDisplay math="M = 2" display={false} />, berdasarkan{" "}
+          <strong>Teorema Rank–Nullity</strong> berlaku{" "}
+          <MathDisplay math="\operatorname{rank}(H) \le 2" display={false} /> dan
+          ruang nol berdimensi minimal 3, sehingga sistem{" "}
+          <MathDisplay math="v = wH" display={false} /> bersifat{" "}
+          <em>underdetermined</em> (tak unik). Untuk menjaga identitas perangkat
+          serta menghindari solusi padat yang tidak fisik, solver Wattara memilih
+          subset kandidat <MathDisplay math="S" display={false} /> (maksimal satu
+          mode per perangkat) dan memperbarui tiap koordinat dengan proyeksi
+          ortogonal berbatas (45 sapuan):
         </p>
 
         <div className="katex-box text-center">
-          <MathDisplay math="\min_{W \ge 0, \, H \ge 0} \mathcal{L}(W, H) = \frac{1}{2} \|V - WH\|_F^2 = \frac{1}{2} \sum_{i=1}^{N} \sum_{j=1}^{M} \left( V_{ij} - \sum_{k=1}^{K} W_{ik} H_{kj} \right)^2" />
+          <MathDisplay math="w_k \leftarrow \operatorname{clip}_{[1-\tau_k,\, 1+\tau_k]}\!\left(\frac{b_k^{\mathsf{T}}\!\left(\tilde{v} - \sum_{l \ne k} w_l b_l\right)}{\|b_k\|_2^2}\right), \qquad \tilde{v} = \begin{bmatrix} \dfrac{P}{\sigma_P} & \dfrac{D}{\sigma_D} \end{bmatrix}" />
         </div>
 
-        <p className="text-xs text-[var(--text-secondary)] leading-relaxed pt-2">
-          Menggunakan algoritma pembaruan multiplikatif Lee & Seung (2001), elemen <MathDisplay math="W" display={false} /> dan <MathDisplay math="H" display={false} /> diperbarui secara bergantian sampai konvergen dengan penambahan konstanta regularisasi <MathDisplay math="\epsilon = 10^{-9}" display={false} /> untuk stabilitas numerik:
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          Kandidat terbaik dipilih menggunakan fungsi objektif dengan regularisasi
+          sparsitas <MathDisplay math="\ell_0" display={false} /> dan deviasi
+          nominal (kandidat dengan error kuadrat{" "}
+          <MathDisplay math="> 9" display={false} /> ditolak menjadi beban tak
+          teridentifikasi):
+        </p>
+
+        <div className="katex-box text-center">
+          <MathDisplay math="\min_{S,\, w}\; J(S, w) = \|\tilde{v} - w B_S\|_2^2 + 0.9\,|S| + 0.08 \sum_{k \in S} \left(\frac{w_k - 1}{0.2}\right)^2" />
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed pt-1">
+          Sebagai pembanding teoretis, formulasi NMF klasik Lee &amp; Seung (2001)
+          meminimalkan norma Frobenius{" "}
+          <MathDisplay math="\frac{1}{2}\|V - WH\|_F^2" display={false} /> melalui
+          aturan multiplikatif berikut — tetapi tanpa penguncian{" "}
+          <MathDisplay math="H" display={false} /> dan penalti spasitas, solusi
+          cenderung menyebar ke seluruh basis dan dapat menukar identitas kolom:
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="katex-box">
-            <div className="text-[11px] font-mono text-[var(--info)] font-semibold mb-2">Pembaruan Matriks Aktivasi W:</div>
-            <MathDisplay math="W_{ik} \leftarrow W_{ik} \frac{(V H^T)_{ik}}{(W H H^T)_{ik} + \epsilon}" />
+            <div className="text-[11px] font-mono text-[var(--info)] font-semibold mb-2">
+              Lee–Seung — Pembaruan W (Fondasi Teori):
+            </div>
+            <MathDisplay math="W_{ik} \leftarrow W_{ik}\,\frac{(V H^{\mathsf{T}})_{ik}}{(W H H^{\mathsf{T}})_{ik} + \epsilon}" />
           </div>
           <div className="katex-box">
-            <div className="text-[11px] font-mono text-[var(--success)] font-semibold mb-2">Pembaruan Matriks Tanda Tangan H:</div>
-            <MathDisplay math="H_{kj} \leftarrow H_{kj} \frac{(W^T V)_{kj}}{(W^T W H)_{kj} + \epsilon}" />
+            <div className="text-[11px] font-mono text-[var(--success)] font-semibold mb-2">
+              Lee–Seung — Pembaruan H (Dikunci di Wattara):
+            </div>
+            <MathDisplay math="H_{kj} \leftarrow H_{kj}\,\frac{(W^{\mathsf{T}} V)_{kj}}{(W^{\mathsf{T}} W H)_{kj} + \epsilon}" />
           </div>
         </div>
       </div>
 
-      {/* Persamaan 3: Konservasi Daya & Fisika Alat */}
+      {/* Persamaan 3: Konservasi Daya Jujur dengan Residual & Tabel Matriks H Aktual */}
       <div className="glass-card rounded-2xl p-6 space-y-4">
         <div className="flex items-center space-x-3">
-          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-amber-500/20 text-[var(--warning)] font-bold text-xs">3</span>
-          <h3 className="text-lg font-bold text-[var(--text-primary)]">Konservasi Energi & Karakteristik Fisik 5 Alat Kos</h3>
+          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-amber-500/20 text-[var(--warning)] font-bold text-xs">
+            3
+          </span>
+          <h3 className="text-lg font-bold text-[var(--text-primary)]">
+            Konservasi Energi dengan Residual &amp; Kamus Matriks H Aktual
+          </h3>
         </div>
 
         <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-          Untuk menjamin hukum kekekalan daya Kirchhoff, total daya hasil rekonstruksi dinormalisasi agar identik dengan daya total terukur sensor PZEM pada setiap titik waktu <MathDisplay math="i" display={false} />:
+          Berbeda dari normalisasi paksa yang menyembunyikan error model, Wattara
+          menjaga hukum kekekalan daya secara transparan dengan menyimpan selisih
+          yang tidak cocok ke dalam <strong>vektor residual</strong>{" "}
+          <MathDisplay math="R_i \ge 0" display={false} /> (daya model hanya
+          diturunkan proporsional jika melebihi meter, tidak pernah dinaikkan
+          paksa):
         </p>
 
         <div className="katex-box text-center">
-          <MathDisplay math="P_{i, k} = (W_{ik} \cdot H_{k, 0}) \times \frac{P_i^{\text{measured}}}{\sum_{m=1}^{K} (W_{im} \cdot H_{m, 0})}, \quad \sum_{k=1}^{K} P_{i, k} = P_i^{\text{measured}}" />
+          <MathDisplay math="P_i^{\text{meter}} = \sum_{k=1}^{K} \widehat{P}_{i,k} + R_i, \qquad E_{i,k} = E_i^{\text{meter}} \cdot \frac{\widehat{P}_{i,k}}{P_i^{\text{meter}}}, \qquad E_{\text{residu}} = \sum_{i=1}^{N} E_i^{\text{meter}} \cdot \frac{R_i}{P_i^{\text{meter}}}" />
         </div>
 
-        <p className="text-xs text-[var(--text-secondary)] leading-relaxed pt-2">
-          Energi listrik harian per peralatan dalam kilowatt-jam (<MathDisplay math="E_k" display={false} />) dihitung melalui integrasi numerik Riemann:
-        </p>
-
-        <div className="katex-box text-center">
-          <MathDisplay math="E_k = \frac{1}{1000} \sum_{i=1}^{N} P_{i, k} \times \Delta t \quad [\text{kWh}]" />
-        </div>
-
-        {/* Tabel Tanda Tangan Fisik 5 Alat */}
+        {/* Tabel Kamus H Aktual dari DEFAULT_SIGNATURES */}
         <div className="overflow-x-auto pt-3">
           <table className="w-full text-xs text-left">
             <thead className="text-[11px] uppercase bg-white/5 text-[var(--text-secondary)] border-b border-[var(--border-subtle)] font-mono">
               <tr>
-                <th className="py-2.5 px-3">Peralatan Kos</th>
-                <th className="py-2.5 px-3">Tipe Beban Fisik</th>
-                <th className="py-2.5 px-3">Daya Nyata P (W)</th>
-                <th className="py-2.5 px-3">Daya Semu S (VA)</th>
-                <th className="py-2.5 px-3">Daya Reaktif Q (VAR)</th>
-                <th className="py-2.5 px-3">Power Factor (cos φ)</th>
-                <th className="py-2.5 px-3">Status Observasi</th>
+                <th className="py-2.5 px-3">Perangkat Kos</th>
+                <th className="py-2.5 px-3">Mode Basis</th>
+                <th className="py-2.5 px-3">P (W)</th>
+                <th className="py-2.5 px-3">D (VA)</th>
+                <th className="py-2.5 px-3">‖hₖ‖₂ (VA)</th>
+                <th className="py-2.5 px-3">cos φ</th>
+                <th className="py-2.5 px-3">Toleransi τ</th>
+                <th className="py-2.5 px-3">Rentang Mode</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5 font-mono text-[var(--text-secondary)]">
-              <tr>
-                <td className="py-2.5 px-3 font-semibold text-[var(--info)]">🌪️ Kipas Angin</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Induktif AC</td>
-                <td className="py-2.5 px-3">45.8 W</td>
-                <td className="py-2.5 px-3">47.5 VA</td>
-                <td className="py-2.5 px-3">12.5 VAR</td>
-                <td className="py-2.5 px-3 text-[var(--info)]">0.96</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Aktif dominan (Sangat Sering)</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 px-3 font-semibold text-[var(--accent)]">💻 Charger Laptop</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Kapasitif / SMPS</td>
-                <td className="py-2.5 px-3">49.0 W</td>
-                <td className="py-2.5 px-3">53.2 VA</td>
-                <td className="py-2.5 px-3">20.8 VAR</td>
-                <td className="py-2.5 px-3 text-[var(--accent)]">0.92</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Aktif jam produktif</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 px-3 font-semibold text-[var(--warning)]">📱 Charger HP</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">SMPS Fast Charge</td>
-                <td className="py-2.5 px-3">23.4 W</td>
-                <td className="py-2.5 px-3">25.5 VA</td>
-                <td className="py-2.5 px-3">10.1 VAR</td>
-                <td className="py-2.5 px-3 text-[var(--warning)]">0.91</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Pulsa pengisian intermiten</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 px-3 font-semibold text-[var(--success)]">🚰 Pompa Galon & Standby</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Beban Parasitik</td>
-                <td className="py-2.5 px-3">4.1 W</td>
-                <td className="py-2.5 px-3">10.8 VA</td>
-                <td className="py-2.5 px-3">10.0 VAR</td>
-                <td className="py-2.5 px-3 text-[var(--success)]">0.37</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Kontinu 24 jam</td>
-              </tr>
-              <tr className="bg-rose-500/5">
-                <td className="py-2.5 px-3 font-semibold text-[var(--danger)]">👔 Setrika Listrik</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">Resistif Murni</td>
-                <td className="py-2.5 px-3">350.0 W</td>
-                <td className="py-2.5 px-3">350.0 VA</td>
-                <td className="py-2.5 px-3">0.0 VAR</td>
-                <td className="py-2.5 px-3 text-[var(--danger)]">1.00</td>
-                <td className="py-2.5 px-3 font-sans text-[var(--danger)] font-semibold">TIDAK AKTIF / STANDBY</td>
-              </tr>
+              {dictionary.rows.map((row, idx) => {
+                const app = KOS_APPLIANCES.find(
+                  (a) => a.id === row.applianceId,
+                );
+                const minW = row.power * (1 - row.tolerance);
+                const maxW = row.power * (1 + row.tolerance);
+                return (
+                  <tr key={`${row.applianceId}-${row.mode}-${idx}`}>
+                    <td
+                      className="py-2.5 px-3 font-semibold font-sans"
+                      style={{ color: app?.color ?? "var(--text-primary)" }}
+                    >
+                      {row.name.replace(
+                        "Charger Pompa Galon & Standby",
+                        "Pompa Galon & Standby",
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 font-sans text-[var(--text-secondary)]">
+                      {row.mode}
+                    </td>
+                    <td className="py-2.5 px-3">{row.power.toFixed(1)}</td>
+                    <td className="py-2.5 px-3">{row.nonActive.toFixed(1)}</td>
+                    <td className="py-2.5 px-3">{row.norm.toFixed(1)}</td>
+                    <td className="py-2.5 px-3">{row.pf.toFixed(2)}</td>
+                    <td className="py-2.5 px-3">
+                      ±{Math.round(row.tolerance * 100)}%
+                    </td>
+                    <td className="py-2.5 px-3">
+                      {minW.toFixed(0)}–{maxW.toFixed(0)} W
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
 
-        <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/20 text-xs text-indigo-200 leading-relaxed">
-          <strong>Validasi Sains Nilai Setrika Listrik:</strong> Setrika listrik menggunakan kawat pemanas nikelin murni (<MathDisplay math="\cos \phi = 1.0" display={false} />) dengan daya &ge; 300 W. Jika daya puncak terukur sensor kamar kos tidak pernah mencapai 300 W, algoritma NMF secara otomatis mempertahankan <MathDisplay math="W_{\text{setrika}} \approx 0" display={false} />, mencerminkan fakta bahwa setrika tidak dioperasikan pada hari tersebut.
+        <div className="p-3.5 rounded-xl bg-indigo-950/20 border border-indigo-500/20 text-xs text-[var(--text-secondary)] leading-relaxed">
+          <strong className="text-[var(--text-primary)]">
+            Catatan Fisik Siklus Termostat Setrika:
+          </strong>{" "}
+          Pada agregasi sensor per menit, setrika bimetal yang menyala-mati
+          berkala menghasilkan daya rata-rata 136–264 W (mode{" "}
+          <em>Siklus termostat</em>) selain fase pemanasan aktif 262–528 W.
+          Menambahkan basis multi-mode pada kamus{" "}
+          <MathDisplay math="H" display={false} /> dan menyesuaikan skala nonaktif{" "}
+          <MathDisplay
+            math="\sigma_D = \max(6,\, 0.12D,\, 0.05P)"
+            display={false}
+          />{" "}
+          menurunkan energi tak teridentifikasi pada data nyata 13 Nov 2026 dari{" "}
+          <strong>28,8% menjadi 0,3%</strong>.
         </div>
       </div>
-
     </div>
   );
 }

@@ -12,13 +12,21 @@ function load(file) {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2020,
+      esModuleInterop: true,
     },
   }).outputText;
   new Function("require", "module", "exports", js)(
-    (id) =>
-      id.startsWith(".")
-        ? load(path.resolve(path.dirname(file), id + ".ts"))
-        : require(id),
+    (id) => {
+      if (id.startsWith(".")) {
+        const base = path.resolve(path.dirname(file), id);
+        return id.endsWith(".json") ? require(base) : load(base + ".ts");
+      }
+      if (id.startsWith("@/")) {
+        const base = path.resolve("./src", id.slice(2));
+        return id.endsWith(".json") ? require(base) : load(base + ".ts");
+      }
+      return require(id);
+    },
     m,
     m.exports,
   );
@@ -387,7 +395,6 @@ test("range navigation crosses midnight, year boundaries and leap days", () => {
 const { traceLoad } = load("./src/lib/loadSolver.ts");
 const {
   createPlayback,
-  sampleEnergy,
   computeEnergyPrefixSums,
 } = load("./src/lib/playback.ts");
 const { tokenizeJsonLine } = load("./src/lib/jsonSyntax.ts");
@@ -654,4 +661,164 @@ test("history retains supplied current aliases and distinguishes unavailable cur
  assert.equal(rows[0].avgCurrent,0.2);assert.equal(rows[1].avgCurrent,0);assert.equal(rows[2].avgCurrent,undefined);
  const result=runNmfDisaggregation(rows,"hourly","2026-11-09",1);
  assert.equal(result.points[1].actualCurrentAvailable,true);assert.equal(result.points[2].actualCurrentAvailable,false);
+});
+
+
+test("linearAlgebraAnalysis computes exact rank, nullity, SVD singular values, and cosine similarity", () => {
+  const { analyzeDictionaryMatrix, nominalPerAppliance } = load(
+    "./src/lib/linearAlgebraAnalysis.ts",
+  );
+  const nominal = analyzeDictionaryMatrix(nominalPerAppliance());
+  assert.equal(nominal.basisCount, 5);
+  assert.equal(nominal.featureCount, 2);
+  assert.equal(nominal.numericalRank, 2);
+  assert.equal(nominal.nullity, 3);
+  assert.ok(nominal.singularValues[0] > nominal.singularValues[1]);
+  assert.ok(nominal.singularValues[1] > 0);
+  assert.ok(Number.isFinite(nominal.conditionNumber) && nominal.conditionNumber > 1);
+
+  // Diagonal of cosine similarity must be 1 and matrix must be symmetric
+  for (let i = 0; i < 5; i++) {
+    assert.equal(nominal.cosineMatrix[i][i], 1);
+    for (let j = 0; j < 5; j++) {
+      assert.ok(
+        Math.abs(nominal.cosineMatrix[i][j] - nominal.cosineMatrix[j][i]) < 1e-12,
+      );
+      assert.ok(
+        Math.abs(nominal.gramMatrix[i][j] - nominal.gramMatrix[j][i]) < 1e-9,
+      );
+    }
+  }
+  // Charger laptop & charger HP have high cosine similarity (> 0.99)
+  assert.ok(nominal.mostSimilarPair && nominal.mostSimilarPair.cosine > 0.99);
+  // Pompa & Setrika have distinct phase angles (> 45 degrees apart)
+  assert.ok(nominal.mostOrthogonalPair && nominal.mostOrthogonalPair.angleDeg > 45);
+});
+
+test("compareSolvers shows monotonic Frobenius decrease for Lee-Seung and sparser Bounded NNLS", () => {
+  const { compareSolvers } = load("./src/lib/linearAlgebraAnalysis.ts");
+  const comp = compareSolvers({ power: 350, apparent: Math.hypot(350, 15) }, DEFAULT_SIGNATURES, 40);
+  assert.equal(comp.leeSeung.iterations.length, 41);
+  // Lee-Seung theorem: Frobenius norm is monotonically non-increasing
+  for (let i = 1; i < comp.leeSeung.iterations.length; i++) {
+    assert.ok(
+      comp.leeSeung.iterations[i].frobeniusNorm <=
+        comp.leeSeung.iterations[i - 1].frobeniusNorm + 1e-7,
+    );
+  }
+  // Bounded NNLS keeps solution sparse compared to dense Lee-Seung
+  const nnlsActive = Object.values(comp.boundedNnls.fit.powers).filter((w) => w >= 1).length;
+  assert.equal(nnlsActive, 1);
+  assert.ok(comp.leeSeung.activeCount > nnlsActive);
+});
+
+test("evaluateGroundTruth computes confusion matrix, precision, recall, F1, and CSV export", () => {
+  const { evaluateGroundTruth, groundTruthToCsv } = load(
+    "./src/lib/groundTruthEval.ts",
+  );
+  const samples = [
+    {
+      id: "1",
+      timestamp: "2026-11-13T09:00:00Z",
+      scenario: "Kipas saja",
+      powerWatt: 42,
+      voltageVolt: 220,
+      currentAmpere: 0.2,
+      pf: 0.95,
+      actualActiveIds: ["kipas_angin"],
+      predictedActiveIds: ["kipas_angin"],
+      uncertainIds: [],
+      quality: "matched",
+      residualWatt: 0.5,
+    },
+    {
+      id: "2",
+      timestamp: "2026-11-13T09:01:00Z",
+      scenario: "Kipas + Laptop",
+      powerWatt: 94,
+      voltageVolt: 220,
+      currentAmpere: 0.46,
+      pf: 0.93,
+      actualActiveIds: ["kipas_angin", "charger_laptop"],
+      predictedActiveIds: ["kipas_angin", "charger_hp"],
+      uncertainIds: ["charger_hp"],
+      quality: "ambiguous",
+      residualWatt: 2.0,
+    },
+  ];
+  const report = evaluateGroundTruth(samples);
+  assert.equal(report.totalSamples, 2);
+  assert.equal(report.exactMatchCount, 1);
+  assert.equal(report.exactMatchRatePct, 50);
+  assert.equal(report.ambiguousSampleCount, 1);
+  assert.equal(report.ambiguousRatePct, 50);
+  const fan = report.perAppliance.find((m) => m.id === "kipas_angin");
+  assert.equal(fan.tp, 2);
+  assert.equal(fan.fp, 0);
+  assert.equal(fan.fn, 0);
+  assert.equal(fan.f1, 1);
+  const laptop = report.perAppliance.find((m) => m.id === "charger_laptop");
+  assert.equal(laptop.fn, 1);
+  assert.equal(laptop.recall, 0);
+  const csv = groundTruthToCsv(samples);
+  assert.ok(csv.includes("timestamp,scenario,power_w"));
+  assert.ok(csv.includes("Kipas + Laptop"));
+});
+
+test("calibrationStorage validates imported profiles and restores defaults when last mode is removed", () => {
+  const { parseImportedSignatures, removeCalibratedMode } = load(
+    "./src/lib/calibrationStorage.ts",
+  );
+  const custom = [
+    ...DEFAULT_SIGNATURES.filter((s) => s.applianceId !== "kipas_angin"),
+    {
+      applianceId: "kipas_angin",
+      mode: "Speed 2",
+      power: 45,
+      nonActive: 13,
+      tolerance: 0.12,
+      calibrated: true,
+    },
+  ];
+  const okArr = parseImportedSignatures(JSON.stringify(custom));
+  assert.equal(okArr.ok, true);
+  assert.equal(okArr.signatures.length, custom.length);
+  const bad = parseImportedSignatures('{"invalid":true}');
+  assert.equal(bad.ok, false);
+
+  const afterRemove = removeCalibratedMode(custom, "kipas_angin", "Speed 2");
+  assert.ok(afterRemove.some((s) => s.applianceId === "kipas_angin" && !s.calibrated));
+});
+
+test("reanalyzeDisaggregationResult with temporal smoothing conserves power and energy", () => {
+  const { reanalyzeDisaggregationResult } = load("./src/lib/alinNmf.ts");
+  const series = [
+    { label: "09:00", avgPower: 220, avgVoltage: 215, avgCurrent: 1.06, usageKwh: 0.00367 },
+    { label: "09:01", avgPower: 145, avgVoltage: 216, avgCurrent: 0.7, usageKwh: 0.00242 },
+    { label: "09:02", avgPower: 230, avgVoltage: 215, avgCurrent: 1.11, usageKwh: 0.00383 },
+  ];
+  const base = runNmfDisaggregation(series, "minutely", "Uji temporal", 1 / 60);
+  const smoothed = reanalyzeDisaggregationResult(base, { temporalSmoothing: true });
+  assert.equal(smoothed.points.length, 3);
+  assert.ok(
+    Math.abs(
+      smoothed.metadata.totalEnergyMeasuredKwh - base.metadata.totalEnergyMeasuredKwh,
+    ) < 1e-9,
+  );
+  for (const pt of smoothed.points) {
+    const sum = Object.values(pt.powers).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(sum - pt.actualPower) < 1e-6);
+  }
+});
+
+test("offline 13 Nov demo snapshot loads 1440 authentic minutes and identifies setrika", () => {
+  const { buildDemoSnapshotResult } = load("./src/lib/demoSnapshot.ts");
+  const full = buildDemoSnapshotResult("minutely", "all");
+  assert.equal(full.points.length, 1440);
+  const iron = full.applianceBreakdown.find((a) => a.id === "setrika");
+  const residual = full.applianceBreakdown.find((a) => a.id === "unidentified");
+  assert.ok(iron && iron.totalKwh > 0.4, `Expected iron > 0.4 kWh, got ${iron?.totalKwh}`);
+  assert.ok(residual && residual.percentage < 2, `Expected residual < 2%, got ${residual?.percentage}%`);
+  const hourly = buildDemoSnapshotResult("hourly");
+  assert.equal(hourly.points.length, 24);
 });

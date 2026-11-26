@@ -7,7 +7,6 @@ import type { HourRange } from "./inputs/TimeRangePicker";
 import {
   FileText,
   Clock,
-  Zap,
   Activity,
   Layers,
   ChevronLeft,
@@ -17,7 +16,6 @@ import {
   Copy,
   Server,
   Terminal,
-  Info,
 } from "lucide-react";
 
 type Log = {
@@ -89,9 +87,11 @@ export default function RawDataDetailed({
   const [page, setPage] = useState(0);
   const pageSize = 50;
 
-  const [logs, setLogs] = useState<LogsResponse | null>(null);
-  const [logLoading, setLogLoading] = useState(false);
-  const [logError, setLogError] = useState("");
+  const [logState, setLogState] = useState<{
+    key: string;
+    data: LogsResponse | null;
+    error: string;
+  }>({ key: "", data: null, error: "" });
   const [logReload, setLogReload] = useState(0);
   const [json, setJson] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -120,13 +120,12 @@ export default function RawDataDetailed({
   }, [date, hour, key]);
 
   const samplesOpen = !!selectedMinute || scope === "hour" || showLiveLogs;
+  const logRequestKey = `${date}:${hour}:${scope}:${showLiveLogs ? "live" : "win"}:${logReload}`;
 
   // Fetch detailed raw logs
   useEffect(() => {
     if (!samplesOpen) return;
     const controller = new AbortController();
-    setLogLoading(true);
-    setPage(0);
 
     const queryParams = new URLSearchParams({
       date,
@@ -151,19 +150,20 @@ export default function RawDataDetailed({
       })
       .then((data: LogsResponse) => {
         if (!controller.signal.aborted) {
-          setLogs(data);
-          setLogError("");
+          setLogState({ key: logRequestKey, data, error: "" });
         }
       })
       .catch((e) => {
-        if (e.name !== "AbortError") setLogError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLogLoading(false);
+        if (e.name !== "AbortError")
+          setLogState({ key: logRequestKey, data: null, error: e.message });
       });
     return () => controller.abort();
     // A single bounded batch is reused when navigating minutes.
-  }, [samplesOpen, hour, date, scope, showLiveLogs, logReload]);
+  }, [samplesOpen, hour, date, scope, showLiveLogs, logReload, logRequestKey]);
+
+  const logLoading = samplesOpen && logState.key !== logRequestKey;
+  const logs = logState.key === logRequestKey ? logState.data : null;
+  const logError = logState.key === logRequestKey ? logState.error : "";
 
   const data = request?.key === key ? request.data : undefined;
   const error = request?.key === key ? request.error : undefined;
@@ -232,9 +232,10 @@ export default function RawDataDetailed({
     const currents = allMatching
       .map((p) => Number(p.current) || 0)
       .filter((v) => Number.isFinite(v));
-    const apparents = allMatching.map((p) =>
-      Math.hypot(Number(p.power) || 0, (Number(p.voltage) || 0) * (Number(p.current) || 0)),
-    );
+    const apparents = allMatching.map((p) => {
+      const s = (Number(p.voltage) || 0) * (Number(p.current) || 0);
+      return Math.max(Number(p.power) || 0, s);
+    });
 
     const avgPower = powers.reduce((a, b) => a + b, 0) / (powers.length || 1);
     const maxPower = Math.max(0, ...powers);
@@ -455,7 +456,8 @@ export default function RawDataDetailed({
                   setMinute(null);
                   setScope("minute");
                   setShowLiveLogs(false);
-                  setLogs(null);
+                  setPage(0);
+                  setLogState({ key: "", data: null, error: "" });
                 }}
               >
                 Tutup inspeksi log
@@ -556,7 +558,7 @@ export default function RawDataDetailed({
           <div className="monitor-actions">
             <button
               onClick={() => {
-                setLogLoading(true);
+                setPage(0);
                 setLogReload((v) => v + 1);
               }}
               disabled={logLoading}

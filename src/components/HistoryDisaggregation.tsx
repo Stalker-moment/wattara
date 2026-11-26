@@ -10,6 +10,9 @@ import {
   Download,
   RefreshCw,
   Film,
+  SlidersHorizontal,
+  Sparkles,
+  HardDrive,
 } from "lucide-react";
 import CustomSelect from "./inputs/CustomSelect";
 import CustomDatePicker from "./inputs/CustomDatePicker";
@@ -21,6 +24,13 @@ import {
   type HistoryNavigationRange,
 } from "@/lib/historyData";
 import { PLN_RATE_PER_KWH } from "@/lib/apiConfig";
+import { reanalyzeDisaggregationResult } from "@/lib/alinNmf";
+import { loadStoredSignatures } from "@/lib/calibrationStorage";
+import {
+  buildDemoSnapshotResult,
+  DEMO_SNAPSHOT_DATE,
+} from "@/lib/demoSnapshot";
+import type { Signature } from "@/lib/loadSolver";
 import type { DisaggregationResult, DisaggregatedPoint } from "@/types/alin";
 const resolutions: { id: Granularity; label: string; hint: string }[] = [
   {
@@ -85,6 +95,13 @@ export default function HistoryDisaggregation({
   const [reload, setReload] = useState(0),
     [page, setPage] = useState(0),
     [source, setSource] = useState("server");
+  const [storedProfiles, setStoredProfiles] = useState<{
+    signatures: Signature[];
+    hasCalibrated: boolean;
+  }>({ signatures: [], hasCalibrated: false });
+  const [useCalibrated, setUseCalibrated] = useState(false);
+  const [temporalSmoothing, setTemporalSmoothing] = useState(false);
+  const [offlineDemo, setOfflineDemo] = useState(false);
   const onLoaded = useRef(onDataLoaded);
   useEffect(() => {
     onLoaded.current = onDataLoaded;
@@ -100,13 +117,18 @@ export default function HistoryDisaggregation({
         hour: "all",
         granularity: "minutely",
       });
+      const stored = loadStoredSignatures();
+      setStoredProfiles({
+        signatures: stored.signatures,
+        hasCalibrated: stored.hasCalibrated,
+      });
     }, 0);
     return () => clearTimeout(timer);
   }, []);
   const url = selection ? urlFor(selection) : "";
   const previousReload = useRef(reload);
   useEffect(() => {
-    if (!url) return;
+    if (!url || offlineDemo) return;
     const controller = new AbortController();
     const forced = previousReload.current !== reload;
     previousReload.current = reload;
@@ -151,17 +173,57 @@ export default function HistoryDisaggregation({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [url, reload]);
-  const currentData = result?.url === url ? result.data : null;
-  const error = failure?.url === url ? failure.message : "";
-  const loading = !!url && !error && (pending === url || !currentData);
+  }, [url, reload, offlineDemo]);
+  const offlineData = useMemo(() => {
+    if (!offlineDemo || !selection) return null;
+    const gran = selection.granularity === "hourly" ? "hourly" : "minutely";
+    const hour = gran === "minutely" ? selection.hour : "all";
+    return buildDemoSnapshotResult(gran, hour, {
+      signatures:
+        useCalibrated && storedProfiles.hasCalibrated
+          ? storedProfiles.signatures
+          : undefined,
+      temporalSmoothing,
+    });
+  }, [
+    offlineDemo,
+    selection,
+    useCalibrated,
+    storedProfiles,
+    temporalSmoothing,
+  ]);
+  const currentData = offlineDemo
+    ? offlineData
+    : result?.url === url
+      ? result.data
+      : null;
+  const error = offlineDemo ? "" : failure?.url === url ? failure.message : "";
+  const loading = !offlineDemo && !!url && !error && (pending === url || !currentData);
   const keepCanvas =
     loading &&
     selection?.granularity === "minutely" &&
     typeof selection.hour === "number" &&
     result?.data.metadata.granularity === "minutely";
-  const data = currentData ?? (keepCanvas ? result?.data : null);
-  const showingPrevious = !!data && result?.url !== url;
+  const rawData = currentData ?? (keepCanvas ? result?.data : null);
+  const activeSignatures =
+    useCalibrated && storedProfiles.hasCalibrated
+      ? storedProfiles.signatures
+      : undefined;
+  const data = useMemo(() => {
+    if (!rawData) return null;
+    if (offlineDemo) return rawData;
+    if (
+      rawData.metadata.granularity === "minutely" &&
+      (activeSignatures || temporalSmoothing)
+    ) {
+      return reanalyzeDisaggregationResult(rawData, {
+        signatures: activeSignatures,
+        temporalSmoothing,
+      });
+    }
+    return rawData;
+  }, [rawData, offlineDemo, activeSignatures, temporalSmoothing]);
+  const showingPrevious = !offlineDemo && !!data && result?.url !== url;
   const minute = selection?.granularity === "minutely";
   const resolution = resolutions.find((r) => r.id === selection?.granularity);
   const stats = useMemo(() => {
@@ -179,7 +241,28 @@ export default function HistoryDisaggregation({
     };
   }, [data]);
   function choose(next: Partial<Selection>) {
+    if (
+      offlineDemo &&
+      next.granularity &&
+      !["minutely", "hourly"].includes(next.granularity)
+    ) {
+      setOfflineDemo(false);
+    }
+    if (offlineDemo && next.date && next.date !== DEMO_SNAPSHOT_DATE) {
+      setOfflineDemo(false);
+    }
     setSelection((s) => (s ? { ...s, ...next } : s));
+    setPage(0);
+  }
+  function openOfflineSnapshot() {
+    setOfflineDemo(true);
+    setSelection({
+      date: DEMO_SNAPSHOT_DATE,
+      year: Number(DEMO_SNAPSHOT_DATE.slice(0, 4)),
+      month: Number(DEMO_SNAPSHOT_DATE.slice(5, 7)),
+      hour: "all",
+      granularity: "minutely",
+    });
     setPage(0);
   }
   function drill(point: DisaggregatedPoint) {
@@ -319,7 +402,18 @@ export default function HistoryDisaggregation({
           </div>
           <div className="monitor-actions">
             <button
-              disabled={loading || !selection}
+              type="button"
+              className={offlineDemo ? "is-active-demo" : ""}
+              onClick={() =>
+                offlineDemo ? setOfflineDemo(false) : openOfflineSnapshot()
+              }
+              title="Muat rekaman data asli 13 Nov 2026 (24 jam, termasuk sesi setrika) secara offline"
+            >
+              <HardDrive size={14} />{" "}
+              {offlineDemo ? "Kembali ke API" : "Snapshot 13 Nov"}
+            </button>
+            <button
+              disabled={loading || !selection || offlineDemo}
               onClick={() => setReload((r) => r + 1)}
             >
               <RefreshCw size={14} className={loading ? "animate-spin" : ""} />{" "}
@@ -330,6 +424,41 @@ export default function HistoryDisaggregation({
             </button>
           </div>
         </div>
+        {minute && (
+          <div
+            className="history-solver-options"
+            role="group"
+            aria-label="Opsi pemrosesan solver riwayat"
+          >
+            <button
+              type="button"
+              aria-pressed={useCalibrated && storedProfiles.hasCalibrated}
+              disabled={!storedProfiles.hasCalibrated}
+              onClick={() => setUseCalibrated((v) => !v)}
+              title={
+                storedProfiles.hasCalibrated
+                  ? "Terapkan profil kalibrasi browser pada data menit ini tanpa memuat ulang API"
+                  : "Belum ada profil kalibrasi di browser; buat terlebih dahulu di halaman Monitor"
+              }
+            >
+              <SlidersHorizontal size={13} />
+              <span>
+                {storedProfiles.hasCalibrated
+                  ? `Profil kalibrasi (${storedProfiles.signatures.filter((s) => s.calibrated).length})`
+                  : "Profil kalibrasi (belum ada)"}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={temporalSmoothing}
+              onClick={() => setTemporalSmoothing((v) => !v)}
+              title="Regularisasi kontinuitas antar-menit untuk mengurangi fluktuasi siklus termostat 1 menit"
+            >
+              <Sparkles size={13} />
+              <span>Haluskan transisi (temporal)</span>
+            </button>
+          </div>
+        )}
         <p className="history-filter-hint">
           {resolution?.hint ?? "Menyiapkan rentang waktu"}
           {minute
@@ -363,9 +492,21 @@ export default function HistoryDisaggregation({
         <div className="sensor-alert" role="alert">
           <strong>Riwayat belum dapat dimuat.</strong>
           <p>{error}</p>
-          <button className="text-link" onClick={() => setReload((r) => r + 1)}>
-            Coba lagi <ArrowRight size={13} />
-          </button>
+          <div className="history-error-actions">
+            <button
+              className="text-link"
+              onClick={() => setReload((r) => r + 1)}
+            >
+              Coba lagi <ArrowRight size={13} />
+            </button>
+            <button
+              type="button"
+              className="text-link"
+              onClick={openOfflineSnapshot}
+            >
+              Buka Snapshot Rekaman 13 Nov (Offline) <ArrowRight size={13} />
+            </button>
+          </div>
         </div>
       )}
       {data && (
@@ -379,9 +520,11 @@ export default function HistoryDisaggregation({
             </div>
             <span className="history-source">
               <Check size={12} />
-              {source === "cache"
-                ? "Dari cache sementara"
-                : "Data sensor dimuat"}{" "}
+              {offlineDemo
+                ? "Snapshot lokal 13 Nov"
+                : source === "cache"
+                  ? "Dari cache sementara"
+                  : "Data sensor dimuat"}{" "}
               · {data.points.length} titik ·{" "}
               {new Date(data.metadata.generatedAt).toLocaleTimeString("id-ID", {
                 timeZone: "Asia/Jakarta",
@@ -411,8 +554,9 @@ export default function HistoryDisaggregation({
           </div>
           {showAnimation && (
             <HistoryPlayback
-              key={`${result?.url}:${data.metadata.generatedAt}`}
+              key={`${offlineDemo ? "offline" : result?.url}:${data.metadata.generatedAt}:${useCalibrated ? "cal" : "nom"}:${temporalSmoothing ? "tmp" : "raw"}`}
               data={data}
+              signatures={activeSignatures}
               onClose={() => setShowAnimation(false)}
             />
           )}

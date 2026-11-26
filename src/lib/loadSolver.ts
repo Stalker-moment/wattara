@@ -135,6 +135,7 @@ export function solveLoad(
   measurement: Measurement,
   signatures = DEFAULT_SIGNATURES,
   onTrace?: (trace: SolverTrace) => void,
+  temporalPriorIds?: ReadonlySet<string>,
 ): LoadFit {
   const p = Number.isFinite(measurement.power)
     ? Math.max(0, measurement.power)
@@ -260,10 +261,16 @@ export function solveLoad(
       (sum, v) => sum + ((v - 1) / 0.2) ** 2 * 0.08,
       0,
     );
+    const temporalBonus = temporalPriorIds
+      ? selected.reduce(
+          (bonus, s) => bonus + (temporalPriorIds.has(s.applianceId) ? 0.65 : 0),
+          0,
+        )
+      : 0;
     candidates.push({
       powers,
       error,
-      score: error + selected.length * 0.9 + deviation,
+      score: error + selected.length * 0.9 + deviation - temporalBonus,
       residual: p - Object.values(powers).reduce((a, b) => a + b, 0),
       ids: selected.map((s) => s.applianceId),
       ...(onTrace ? { signatures: selected, basis, updates } : {}),

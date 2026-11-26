@@ -22,6 +22,7 @@ import {
 import { KOS_APPLIANCES } from "@/lib/apiConfig";
 import { historyChartPoints } from "@/lib/historyData";
 import type { DisaggregationResult } from "@/types/alin";
+import type { Signature } from "@/lib/loadSolver";
 
 const fmt = (n: number, d = 3) =>
   n.toLocaleString("id-ID", { maximumFractionDigits: d });
@@ -78,9 +79,11 @@ const rangeCode = [
 export default function HistoryPlayback({
   data,
   onClose,
+  signatures,
 }: {
   data: DisaggregationResult;
   onClose: () => void;
+  signatures?: Signature[];
 }) {
   const minute = data.metadata.granularity === "minutely";
   const [mode, setMode] = useState<"single" | "range">("single");
@@ -97,21 +100,19 @@ export default function HistoryPlayback({
   // Precompute energy prefix sums in O(N) once per dataset
   const prefixSums = useMemo(() => computeEnergyPrefixSums(data), [data]);
 
+  const safeSelected = Math.max(
+    0,
+    Math.min(Math.max(0, data.points.length - 1), selected),
+  );
+
   // Compute solver trace & frames ONLY in single data mode for the selected point
   const { frames, trace } = useMemo(() => {
     if (mode !== "single") return { frames: [] };
-    return createPlayback(data, selected);
-  }, [mode, data, selected]);
+    return createPlayback(data, safeSelected, signatures);
+  }, [mode, data, safeSelected, signatures]);
 
   const frame = frames[Math.min(step, Math.max(0, frames.length - 1))];
-  const point = data.points[selected];
-
-  // Stop playback when data changes
-  useEffect(() => {
-    setPlaying(false);
-    setSelected((prev) => Math.max(0, Math.min(data.points.length - 1, prev)));
-    setStep(0);
-  }, [data]);
+  const point = data.points[safeSelected];
 
   // Active playback timer
   useEffect(() => {

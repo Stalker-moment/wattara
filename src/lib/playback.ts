@@ -1,5 +1,5 @@
 import type { DisaggregationResult, DisaggregatedPoint } from "../types/alin";
-import { traceLoad, type SolverTrace } from "./loadSolver";
+import { traceLoad, DEFAULT_SIGNATURES, type Signature, type SolverTrace } from "./loadSolver";
 import { KOS_APPLIANCES } from "./apiConfig";
 export interface PlaybackFrame {
   phase:
@@ -27,6 +27,7 @@ const n = (value: number, digits = 3) =>
 export function createPlayback(
   data: DisaggregationResult,
   index: number,
+  customSignatures: Signature[] = DEFAULT_SIGNATURES,
 ): { frames: PlaybackFrame[]; trace?: SolverTrace } {
   const point = data.points[index];
   if (!point) return { frames: [] };
@@ -88,7 +89,7 @@ export function createPlayback(
     apparent: observed ? point.apparentPower : undefined,
     pf: observed ? point.pf : undefined,
   };
-  const trace = traceLoad(input);
+  const trace = traceLoad(input, customSignatures);
   const { signatures, updates } = trace;
   const initial = { ...zero };
   signatures.forEach((s) => (initial[s.applianceId] = s.power));

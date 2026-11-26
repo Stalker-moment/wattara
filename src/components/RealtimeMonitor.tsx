@@ -13,8 +13,18 @@ import {
   Plug,
   Flame,
   Download,
+  Upload,
   Trash2,
+  X,
 } from "lucide-react";
+import GroundTruthEvaluator from "./GroundTruthEvaluator";
+import {
+  clearStoredSignatures,
+  loadStoredSignatures,
+  parseImportedSignatures,
+  removeCalibratedMode,
+  saveStoredSignatures,
+} from "@/lib/calibrationStorage";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -43,7 +53,6 @@ ChartJS.register(
   Filler,
 );
 const icons = [Fan, Laptop, Smartphone, Plug, Flame];
-const storageKey = "power-alin-signatures-v1";
 const labels = {
   estimated: "Terindikasi",
   uncertain: "Ambigu",
@@ -73,21 +82,15 @@ export default function RealtimeMonitor() {
     [samples, setSamples] = useState<{ p: number; d: number }[]>([]),
     [notice, setNotice] = useState("");
   const captureRef = useRef(false),
-    lastTimestamp = useRef("");
+    lastTimestamp = useRef(""),
+    importInputRef = useRef<HTMLInputElement>(null);
   const [now, setNow] = useState(0);
   useEffect(() => {
     const timer = setTimeout(() => {
-      try {
-        const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
-        if (validSignatures(saved)) {
-          profilesRef.current = saved;
-          setProfiles(saved);
-        }
-      } catch {
-        setNotice(
-          "Profil tersimpan tidak terbaca; menggunakan profil nominal.",
-        );
-      }
+      const stored = loadStoredSignatures();
+      profilesRef.current = stored.signatures;
+      setProfiles(stored.signatures);
+      if (stored.error) setNotice(stored.error);
     }, 0);
     return () => clearTimeout(timer);
   }, []);
@@ -227,9 +230,7 @@ export default function RealtimeMonitor() {
       setNotice("Batas 30 profil tercapai atau pembacaan tidak valid.");
       return;
     }
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
+    if (!saveStoredSignatures(next)) {
       setNotice("Penyimpanan browser tidak tersedia.");
       return;
     }
@@ -242,10 +243,42 @@ export default function RealtimeMonitor() {
     void fetchData();
   }
   function reset() {
-    localStorage.removeItem(storageKey);
+    clearStoredSignatures();
     profilesRef.current = DEFAULT_SIGNATURES;
     setProfiles(DEFAULT_SIGNATURES);
     setNotice("Kembali ke profil nominal.");
+    void fetchData();
+  }
+  function handleDeleteMode(applianceId: string, modeName: string) {
+    const next = removeCalibratedMode(profiles, applianceId, modeName);
+    if (!saveStoredSignatures(next)) {
+      setNotice("Gagal memperbarui profil di browser.");
+      return;
+    }
+    profilesRef.current = next;
+    setProfiles(next);
+    setNotice(`Mode ${modeName} dihapus.`);
+    void fetchData();
+  }
+  async function handleImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseImportedSignatures(text);
+    if (!parsed.ok || !parsed.signatures) {
+      setNotice(parsed.error || "File profil tidak valid.");
+      return;
+    }
+    if (!saveStoredSignatures(parsed.signatures)) {
+      setNotice("Penyimpanan browser tidak tersedia.");
+      return;
+    }
+    profilesRef.current = parsed.signatures;
+    setProfiles(parsed.signatures);
+    setNotice(
+      `${parsed.signatures.filter((s) => s.calibrated).length} profil kalibrasi berhasil diimpor.`,
+    );
     void fetchData();
   }
   function download() {
@@ -658,6 +691,22 @@ export default function RealtimeMonitor() {
               <Download size={15} /> Ekspor
             </button>
             <button
+              type="button"
+              disabled={capturing}
+              onClick={() => importInputRef.current?.click()}
+              title="Impor profil kalibrasi JSON"
+            >
+              <Upload size={15} /> Impor
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFile}
+              style={{ display: "none" }}
+              aria-label="Impor file profil kalibrasi JSON"
+            />
+            <button
               onClick={reset}
               disabled={capturing}
               title="Hapus kalibrasi"
@@ -665,6 +714,33 @@ export default function RealtimeMonitor() {
               <Trash2 size={15} /> Reset
             </button>
           </div>
+          {profiles.some((s) => s.calibrated) && (
+            <div className="calibrated-mode-list" aria-label="Daftar mode terkalibrasi">
+              {profiles
+                .filter((s) => s.calibrated)
+                .map((s) => {
+                  const appName =
+                    KOS_APPLIANCES.find((a) => a.id === s.applianceId)?.name ??
+                    s.applianceId;
+                  return (
+                    <span
+                      key={`${s.applianceId}:${s.mode}`}
+                      className="calibrated-mode-chip"
+                    >
+                      <strong>{appName}</strong> · {s.mode} (
+                      {s.power.toFixed(1)} W)
+                      <button
+                        type="button"
+                        aria-label={`Hapus profil ${appName} ${s.mode}`}
+                        onClick={() => handleDeleteMode(s.applianceId, s.mode)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  );
+                })}
+            </div>
+          )}
           {notice && (
             <p role="status" className="calibration-notice">
               {notice}
@@ -672,6 +748,7 @@ export default function RealtimeMonitor() {
           )}
         </div>
       </section>
+      <GroundTruthEvaluator live={live} data={data} />
     </div>
   );
 }
