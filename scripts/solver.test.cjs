@@ -822,3 +822,22 @@ test("offline 13 Nov demo snapshot loads 1440 authentic minutes and identifies s
   const hourly = buildDemoSnapshotResult("hourly");
   assert.equal(hourly.points.length, 24);
 });
+
+
+test("aggregateMinutelyCurrent computes sample-count-weighted average current and skips empty minutes", () => {
+  const { aggregateMinutelyCurrent } = load("./src/lib/rawCurrent.ts");
+  const res = aggregateMinutelyCurrent({
+    minutes: [
+      { minute: 0, avgCurrent: 0.2, count: 10 },
+      { minute: 1, avgCurrent: 0.5, count: 20 },
+      { minute: 2, avgCurrent: 0, count: 0 },
+      { minute: 3, avgCurrent: null, count: 15 },
+    ],
+  });
+  // (0.2*10 + 0.5*20) / (10 + 20) = 12 / 30 = 0.4
+  assert.ok(Math.abs(res.current - 0.4) < 1e-9);
+  assert.equal(res.count, 30);
+  assert.equal(res.minuteCount, 2);
+  assert.equal(res.complete, true);
+  assert.equal(aggregateMinutelyCurrent({ minutes: [] }).current, null);
+});

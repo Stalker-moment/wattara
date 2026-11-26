@@ -3001,7 +3001,7 @@ pre {
 }
 .raw-data-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   margin: 8px 0 22px;
 }
@@ -3042,6 +3042,9 @@ pre {
 }
 .raw-legend-energy {
   background: var(--accent);
+}
+.raw-legend-current {
+  background: var(--warning);
 }
 .raw-legend-voltage {
   background: var(--success);
@@ -3861,6 +3864,7 @@ pre {
     flex-wrap: wrap;
   }
   .raw-data-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 }

@@ -378,6 +378,7 @@ export default function RawDataDetailed({
                 <th>Waktu WIB</th>
                 <th className="raw-head-power">Daya rata-rata (W)</th>
                 <th className="raw-head-voltage">Tegangan (V)</th>
+                <th className="raw-head-current">Avg. Arus (A)</th>
                 <th className="raw-head-energy">Energi interval (kWh)</th>
                 <th>Sampel sensor</th>
               </tr>
@@ -385,6 +386,11 @@ export default function RawDataDetailed({
             <tbody>
               {data.points.map((p, i) => {
                 const isActiveMinute = selectedMinute === `${date}T${p.label}`;
+                const currentUnavailable =
+                  p.actualCurrentAvailable === false ||
+                  (p.actualCurrentAvailable !== true &&
+                    p.actualPower > 0 &&
+                    p.actualCurrent === 0);
                 return (
                   <tr
                     key={i}
@@ -400,6 +406,9 @@ export default function RawDataDetailed({
                     <td className="raw-power-value">{number(p.actualPower)}</td>
                     <td className="raw-voltage-value">
                       {p.actualVoltage > 0 ? number(p.actualVoltage, 1) : "—"}
+                    </td>
+                    <td className="raw-current-value">
+                      {currentUnavailable ? "—" : number(p.actualCurrent, 3)}
                     </td>
                     <td className="raw-energy-value">
                       <span>{number(p.usageKwh, 5)}</span>

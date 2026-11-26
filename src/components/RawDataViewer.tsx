@@ -40,6 +40,7 @@ export default function RawDataViewer({
       current: number | null;
       count: number;
       complete: boolean;
+      source?: "raw-logs" | "minutely-aggregate";
     }[];
   } | null>(null);
   const missingHours = (sourceData?.points ?? [])
@@ -70,7 +71,10 @@ export default function RawDataViewer({
               ...p,
               actualCurrent: value.current,
               actualCurrentAvailable: true,
-              currentSource: "raw-logs" as const,
+              currentSource:
+                value.source === "minutely-aggregate"
+                  ? ("minutely-aggregate" as const)
+                  : ("raw-logs" as const),
               currentSampleCount: value.count,
               currentCoverageComplete: value.complete,
             }
@@ -158,6 +162,16 @@ export default function RawDataViewer({
     return Number.isFinite(hour) && hour >= range[0] && hour <= range[1];
   });
   const peakPower = Math.max(1, ...points.map((p) => p.actualPower));
+  const validCurrentPoints = points.filter(
+    (p) =>
+      p.actualCurrentAvailable === true ||
+      (p.actualCurrentAvailable !== false &&
+        (p.actualCurrent > 0 || p.actualPower === 0)),
+  );
+  const avgCurrentVisible = validCurrentPoints.length
+    ? validCurrentPoints.reduce((sum, p) => sum + p.actualCurrent, 0) /
+      validCurrentPoints.length
+    : null;
   return (
     <section className="panel raw-viewer">
       <div className="panel-heading">
@@ -264,6 +278,18 @@ export default function RawDataViewer({
               <small>jumlah pada baris ditampilkan</small>
             </span>
             <span>
+              <i className="raw-legend-current" />
+              Avg. Arus{" "}
+              <strong>
+                {avgCurrentVisible != null
+                  ? `${avgCurrentVisible.toFixed(3)} A`
+                  : !currentReady && missingHours.length
+                    ? "Memuat…"
+                    : "—"}
+              </strong>
+              <small>rata-rata arus baris ditampilkan</small>
+            </span>
+            <span>
               <i className="raw-legend-voltage" />
               Data <strong>{points.length} baris</strong>
               <small>
@@ -297,7 +323,7 @@ export default function RawDataViewer({
                         className: "raw-head-voltage",
                       },
                       {
-                        label: "Arus (A)",
+                        label: "Avg. Arus (A)",
                         Icon: Activity,
                         className: "raw-head-current",
                       },
@@ -342,9 +368,11 @@ export default function RawDataViewer({
                             p.actualPower > 0 &&
                             p.actualCurrent === 0)
                             ? "Arus tidak tersedia pada agregat dan log sensor"
-                            : p.currentSource === "raw-logs"
-                              ? `Rata-rata ${p.currentSampleCount} sampel arus asli${p.currentCoverageComplete ? "" : " · cakupan log terbatas"}`
-                              : "Arus dari agregat API"
+                            : p.currentSource === "minutely-aggregate"
+                              ? `Rata-rata ${p.currentSampleCount} sampel arus asli (agregat per menit)`
+                              : p.currentSource === "raw-logs"
+                                ? `Rata-rata ${p.currentSampleCount} sampel arus asli${p.currentCoverageComplete ? "" : " · cakupan log terbatas"}`
+                                : "Arus dari agregat API"
                         }
                       >
                         {p.actualCurrentAvailable === false ||

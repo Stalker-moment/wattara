@@ -30,3 +30,50 @@ export function aggregateRawCurrent(raw: unknown, date: string, hour: number) {
   const complete = outside === 0 && raw.length < 10000;
   return { current: count ? sum / count : null, count, complete };
 }
+
+/**
+ * Computes exact sample-count-weighted average current for an hour from
+ * a backend `minutely-usage` response (`{ minutes: [{ avgCurrent, count }] }`).
+ */
+export function aggregateMinutelyCurrent(payload: unknown) {
+  const envelope =
+    payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>)
+      : {};
+  const minutes = Array.isArray(payload)
+    ? payload
+    : Array.isArray(envelope.minutes)
+      ? envelope.minutes
+      : [];
+
+  let weightedSum = 0;
+  let totalWeight = 0;
+  let totalSamples = 0;
+  let validMinutes = 0;
+
+  for (const item of minutes) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const rawCurrent = row.avgCurrent ?? row.current ?? row.averageCurrent;
+    if (rawCurrent == null) continue;
+    const currentVal = Number(rawCurrent);
+    if (!Number.isFinite(currentVal) || currentVal < 0) continue;
+
+    const hasCount = row.count != null && Number.isFinite(Number(row.count));
+    const sampleCount = hasCount ? Number(row.count) : 1;
+    // Skip zero-sample placeholder minutes so they never distort the average.
+    if (hasCount && sampleCount <= 0) continue;
+
+    weightedSum += currentVal * sampleCount;
+    totalWeight += sampleCount;
+    totalSamples += sampleCount;
+    validMinutes += 1;
+  }
+
+  return {
+    current: totalWeight > 0 ? weightedSum / totalWeight : null,
+    count: totalSamples,
+    minuteCount: validMinutes,
+    complete: validMinutes > 0,
+  };
+}
