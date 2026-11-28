@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import PageTranslator from "@/components/PageTranslator";
 import "./globals.css";
 
 const inter = Inter({
@@ -48,6 +49,7 @@ export default function RootLayout({
         <a href="#main-content" className="skip-link">
           Langsung ke konten
         </a>
+        <PageTranslator />
         <Navbar />
         <main id="main-content" className="page-shell flex-1">
           {children}

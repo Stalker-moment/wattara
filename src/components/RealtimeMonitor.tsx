@@ -36,6 +36,7 @@ import {
 } from "chart.js";
 import { Line } from "react-chartjs-2";
 import { useChartTheme } from "@/lib/theme";
+import { useLanguage, tStatic } from "@/lib/i18n";
 import { analyzeRealtimeLoad } from "@/lib/alinNmf";
 import {
   DEFAULT_SIGNATURES,
@@ -66,6 +67,7 @@ const median = (values: number[]) => {
 };
 export default function RealtimeMonitor() {
   const chartTheme = useChartTheme();
+  const { lang } = useLanguage();
   const [data, setData] = useState<RealtimeAnalysis | null>(null);
   const [profiles, setProfiles] = useState<Signature[]>(DEFAULT_SIGNATURES);
   const profilesRef = useRef(profiles);
@@ -402,7 +404,7 @@ export default function RealtimeMonitor() {
                 data={{
                   datasets: [
                     {
-                      label: "Daya terukur (W)",
+                      label: tStatic("Daya terukur (W)", lang),
                       data: history.map((h) => ({
                         x: h.timestamp,
                         y: h.power,
@@ -458,7 +460,7 @@ export default function RealtimeMonitor() {
                             ? `${formatTime(Number(items[0].parsed.x))} WIB`
                             : "",
                         label: (item) =>
-                          `${Number(item.parsed.y).toFixed(1)} W · daya terukur`,
+                          `${Number(item.parsed.y).toFixed(1)} W · ${tStatic("daya terukur", lang)}`,
                       },
                     },
                   },

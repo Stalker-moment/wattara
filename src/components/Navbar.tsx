@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import ThemeToggle from "./ThemeToggle";
+import LanguageSwitcher from "./LanguageSwitcher";
 const links = [
   ["/", "Pengantar"],
   ["/realtime", "Monitor"],
@@ -61,6 +62,7 @@ export default function Navbar() {
           ))}
         </nav>
         <div className="nav-tools">
+          <LanguageSwitcher />
           <ThemeToggle />
           <Link className="btn-primary nav-start" href="/realtime">
             Buka monitor

@@ -470,6 +470,7 @@ export default function LinearAlgebraLab() {
                 fontWeight="650"
                 fill="var(--text-primary)"
                 className="mono"
+                data-no-translate="true"
               >
                 v ({fmt(power, 0)}, {fmt(nonActive, 0)})
               </text>

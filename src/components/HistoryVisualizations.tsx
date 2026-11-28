@@ -35,6 +35,7 @@ import { Line, Doughnut, Bar } from "react-chartjs-2";
 import { KOS_APPLIANCES, PLN_RATE_PER_KWH } from "@/lib/apiConfig";
 import { historyChartPoints } from "@/lib/historyData";
 import { useChartTheme } from "@/lib/theme";
+import { useLanguage, tStatic } from "@/lib/i18n";
 import type { DisaggregationResult } from "@/types/alin";
 const rupiah = (energy: number) =>
   new Intl.NumberFormat("id-ID", {
@@ -104,6 +105,7 @@ export default memo(function HistoryVisualizations({
   rangeNavigation?: ReactNode;
 }) {
   const theme = useChartTheme();
+  const { lang } = useLanguage();
   const minute = data.metadata.granularity === "minutely";
   const total = data.metadata.totalEnergyMeasuredKwh;
   const chartPoints = useMemo(
@@ -125,13 +127,17 @@ export default memo(function HistoryVisualizations({
       [
         ...KOS_APPLIANCES.map((a) => ({
           id: a.id,
-          name: a.name.replace(
-            "Charger Pompa Galon & Standby",
-            "Pompa & standby",
+          name: tStatic(
+            a.name.replace("Charger Pompa Galon & Standby", "Pompa & standby"),
+            lang,
           ),
           color: a.color,
         })),
-        { id: "unidentified", name: "Belum teridentifikasi", color: "#84918e" },
+        {
+          id: "unidentified",
+          name: tStatic("Belum teridentifikasi", lang),
+          color: "#84918e",
+        },
       ].map((app) => ({
         ...app,
         power: chartPoints.map((p) =>
@@ -145,7 +151,7 @@ export default memo(function HistoryVisualizations({
             : (p.powers[app.id] ?? 0),
         ),
       })),
-    [chartPoints],
+    [chartPoints, lang],
   );
   const area = useMemo<ChartData<"line">>(
     () => ({
@@ -165,7 +171,7 @@ export default memo(function HistoryVisualizations({
               stack: "loads",
             })),
             {
-              label: "Total terukur",
+              label: tStatic("Total terukur", lang),
               data: chartPoints.map((p) => p.actualPower),
               borderColor: theme.primary,
               backgroundColor: "transparent",
@@ -179,7 +185,7 @@ export default memo(function HistoryVisualizations({
           ]
         : [
             {
-              label: "Energi terukur",
+              label: tStatic("Energi terukur", lang),
               data: chartPoints.map((p) => p.usageKwh),
               borderColor: theme.accent,
               backgroundColor: theme.fill,
@@ -191,13 +197,17 @@ export default memo(function HistoryVisualizations({
             },
           ],
     }),
-    [chartPoints, minute, components, theme.primary, theme.accent, theme.fill],
+    [chartPoints, minute, components, lang, theme.primary, theme.accent, theme.fill],
   );
   const shares = useMemo(() => {
     if (minute)
       return data.applianceBreakdown
         .filter((a) => a.totalKwh > 0)
-        .map((a) => ({ name: a.name, color: a.color, value: a.totalKwh }));
+        .map((a) => ({
+          name: tStatic(a.name, lang),
+          color: a.color,
+          value: a.totalKwh,
+        }));
     const rows = data.points
       .filter((p) => p.usageKwh > 0)
       .map((p) => ({ name: p.label, value: p.usageKwh }))
@@ -208,13 +218,19 @@ export default memo(function HistoryVisualizations({
     return remaining > 0
       ? [
           ...top,
-          { name: "Interval lainnya", value: remaining, color: "#84918e" },
+          {
+            name: tStatic("Interval lainnya", lang),
+            value: remaining,
+            color: "#84918e",
+          },
         ]
       : top;
-  }, [data.applianceBreakdown, data.points, minute, theme.accent]);
+  }, [data.applianceBreakdown, data.points, minute, lang, theme.accent]);
   const doughnut = useMemo<ChartData<"doughnut">>(
     () => ({
-      labels: shares.length ? shares.map((s) => s.name) : ["Belum ada energi"],
+      labels: shares.length
+        ? shares.map((s) => s.name)
+        : [tStatic("Belum ada energi", lang)],
       datasets: [
         {
           data: shares.length ? shares.map((s) => s.value) : [1],
@@ -227,7 +243,7 @@ export default memo(function HistoryVisualizations({
         },
       ],
     }),
-    [shares, theme.grid, theme.surface],
+    [shares, lang, theme.grid, theme.surface],
   );
   const energy = useMemo<ChartData<"bar">>(
     () => ({
@@ -251,7 +267,7 @@ export default memo(function HistoryVisualizations({
           }))
         : [
             {
-              label: "Energi terukur",
+              label: tStatic("Energi terukur", lang),
               data: chartPoints.map((p) => p.usageKwh),
               backgroundColor: theme.accent,
               borderRadius: 4,
@@ -259,7 +275,7 @@ export default memo(function HistoryVisualizations({
             },
           ],
     }),
-    [chartPoints, minute, components, theme.accent],
+    [chartPoints, minute, components, lang, theme.accent],
   );
   const tooltip = useMemo(
     () => ({
@@ -495,12 +511,10 @@ export default memo(function HistoryVisualizations({
           </div>
           {summarized && (
             <p className="history-chart-resolution">
-              Seluruh {data.points.length.toLocaleString("id-ID")} menit tetap
-              dihitung. Grafik diringkas menjadi {chartPoints.length} kelompok
-              (rata-rata daya); pilih satu jam untuk melihat tiap menit.
+              {`Seluruh ${data.points.length.toLocaleString("id-ID")} menit tetap dihitung. Grafik diringkas menjadi ${chartPoints.length} kelompok (rata-rata daya); pilih satu jam untuk melihat tiap menit.`}
             </p>
           )}
-          <div className="history-chart-legend">
+          <div className="history-chart-legend" data-no-translate="true">
             {minute ? (
               components.map((app) => (
                 <span key={app.id}>
@@ -511,7 +525,7 @@ export default memo(function HistoryVisualizations({
             ) : (
               <span>
                 <i style={{ background: theme.accent }} />
-                Energi terukur
+                {tStatic("Energi terukur", lang)}
               </span>
             )}
           </div>
@@ -553,7 +567,7 @@ export default memo(function HistoryVisualizations({
           <div className="history-share-legend">
             {shares.map((share) => (
               <div key={share.name}>
-                <span>
+                <span data-no-translate="true">
                   <i style={{ background: share.color }} />
                   {share.name}
                 </span>

@@ -35,8 +35,8 @@ function MemberCard({ member }: { member: TeamMember }) {
       </div>
 
       <div className="ed-team-body">
-        <h3>{member.name}</h3>
-        <p className="ed-team-nim mono">{member.nim}</p>
+        <h3 data-no-translate="true">{member.name}</h3>
+        <p className="ed-team-nim mono" data-no-translate="true">{member.nim}</p>
       </div>
     </article>
   );

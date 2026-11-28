@@ -29,6 +29,7 @@ export function FloatingPanel({
   className = "",
   label,
   role = "dialog",
+  noTranslate = false,
   id,
   parent,
   open,
@@ -39,6 +40,7 @@ export function FloatingPanel({
   className?: string;
   label: string;
   role?: "dialog" | "listbox";
+  noTranslate?: boolean;
 }) {
   return open
     ? createPortal(
@@ -50,6 +52,7 @@ export function FloatingPanel({
             aria-label={label}
             data-ui-popover
             data-popover-owner={parent}
+            data-no-translate={noTranslate ? "true" : undefined}
             className={`floating-panel ${className}`}
             style={{ position: "fixed", ...position }}
           >

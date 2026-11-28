@@ -4,7 +4,7 @@ export default function Footer() {
     <footer className="academy-footer">
       <div className="footer-top">
         <div>
-          <Link className="footer-brand" href="/">
+          <Link className="footer-brand" href="/" data-no-translate="true">
             Watt<span>ara</span>
           </Link>
           <p>

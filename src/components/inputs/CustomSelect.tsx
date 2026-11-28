@@ -16,6 +16,7 @@ export default function CustomSelect({
   ariaLabel,
   disabled = false,
   compact = false,
+  noTranslate = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -23,6 +24,7 @@ export default function CustomSelect({
   ariaLabel: string;
   disabled?: boolean;
   compact?: boolean;
+  noTranslate?: boolean;
 }) {
   const floating = useFloatingPanel();
   const { anchor, panel, open, show, close, panelProps, id } = floating;
@@ -90,6 +92,7 @@ export default function CustomSelect({
         {...panelProps}
         label={ariaLabel}
         role="listbox"
+        noTranslate={noTranslate}
         className="custom-select-menu"
       >
         <div
