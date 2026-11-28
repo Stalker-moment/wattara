@@ -22,6 +22,7 @@ export default function Footer() {
           <h2>Pahami datanya</h2>
           <Link href="/teori">Metode & batasan</Link>
           <Link href="/raw-data">Data sensor</Link>
+          <Link href="/hardware">Perangkat & 3D</Link>
         </div>
       </div>
       <div className="footer-bottom">

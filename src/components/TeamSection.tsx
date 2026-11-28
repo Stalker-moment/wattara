@@ -37,7 +37,6 @@ function MemberCard({ member }: { member: TeamMember }) {
       <div className="ed-team-body">
         <h3>{member.name}</h3>
         <p className="ed-team-nim mono">{member.nim}</p>
-        <p className="ed-team-role">{member.role}</p>
       </div>
     </article>
   );

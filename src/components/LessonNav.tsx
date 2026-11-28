@@ -7,6 +7,7 @@ const modules = [
   ["/riwayat", "Disagregasi ALIN (NMF)"],
   ["/teori", "Teori KaTeX & Formulasi"],
   ["/raw-data", "Inspeksi Data Mentah"],
+  ["/hardware", "Perangkat & Inspektor 3D"],
 ];
 
 export default function LessonNav({ current }: { current: number }) {

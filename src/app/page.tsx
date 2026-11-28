@@ -7,6 +7,7 @@ import {
   BookOpen,
   Database,
   SlidersHorizontal,
+  Box,
 } from "lucide-react";
 import ConceptPreview from "@/components/ConceptPreview";
 import LandingPrinciples from "@/components/LandingPrinciples";
@@ -53,6 +54,17 @@ const modules = [
     icon: Database,
     cta: "Periksa data",
     cover: "table",
+  },
+  {
+    href: "/hardware",
+    title: "Inspeksi rangkaian dan model 3D perangkat.",
+    type: "05 · Perangkat keras & 3D",
+    description:
+      "Putar model 3D prototipe Wattara v2 secara interaktif dengan Explode View, telusuri diagram kabel riil, dan unduh berkas skematik maupun CAD.",
+    icon: Box,
+    cta: "Buka inspektor 3D",
+    cover: "hardware",
+    wide: true,
   },
 ];
 
@@ -116,6 +128,14 @@ function Cover({ kind }: { kind: string }) {
             <span>tanda tangan</span>
           </div>
         </div>
+      ) : kind === "hardware" ? (
+        <div className="cover-hardware">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/hardware/wattara_v2_3d_exploded.png"
+            alt="Model 3D Exploded Prototipe Wattara v2"
+          />
+        </div>
       ) : (
         <div className="cover-table">
           <div>
@@ -153,7 +173,9 @@ function Cover({ kind }: { kind: string }) {
             ? "Energi terukur → estimasi kontribusi"
             : kind === "matrix"
               ? "Faktorisasi matriks nonnegatif"
-              : "Data terukur → pemeriksaan hasil"}
+              : kind === "hardware"
+                ? "Model 3D interaktif · Explode View · Skematik"
+                : "Data terukur → pemeriksaan hasil"}
       </span>
     </div>
   );
@@ -209,12 +231,12 @@ export default function Home() {
               <h2>
                 Satu sensor.
                 <br />
-                Empat cara membaca datanya.
+                Dari perangkat keras hingga datanya.
               </h2>
             </div>
             <p className="ed-section-lead">
-              Mulai dari pengukuran langsung, telusuri riwayat sehari penuh,
-              pelajari aljabarnya di lab vektor, hingga audit angka mentah.
+              Mulai dari pengukuran langsung, riwayat sehari penuh, lab vektor,
+              audit angka mentah, hingga inspeksi perangkat keras 3D.
             </p>
           </div>
         </Reveal>
@@ -223,8 +245,15 @@ export default function Home() {
           {modules.map((m, idx) => {
             const Icon = m.icon;
             return (
-              <Reveal key={m.href} delay={idx * 60}>
-                <Link className="ed-module-card" href={m.href}>
+              <Reveal
+                key={m.href}
+                delay={idx * 60}
+                className={m.wide ? "ed-module-span-2" : undefined}
+              >
+                <Link
+                  className={`ed-module-card ${m.wide ? "is-wide" : ""}`}
+                  href={m.href}
+                >
                   <Cover kind={m.cover} />
                   <div className="ed-module-body">
                     <div className="ed-module-meta">

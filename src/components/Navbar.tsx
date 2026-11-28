@@ -10,6 +10,7 @@ const links = [
   ["/riwayat", "Riwayat"],
   ["/teori", "Metode"],
   ["/raw-data", "Data sensor"],
+  ["/hardware", "Perangkat"],
 ];
 export default function Navbar() {
   const path = usePathname();
