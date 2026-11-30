@@ -794,7 +794,7 @@ export default function HardwareViewer3D() {
             title="Putar otomatis"
           >
             {autoRotate ? <Pause size={14} /> : <Play size={14} />}
-            <span>Putar</span>
+            <span>Putar 3D</span>
           </button>
           <button
             type="button"

@@ -14,7 +14,6 @@ const SKIP_SELECTOR = [
   ".katex",
   ".katex-mathml",
   ".katex-html",
-  "code",
   "pre",
   "script",
   "style",
@@ -26,7 +25,6 @@ const SKIP_SELECTOR = [
   ".lang-picker",
   ".ed-team-nim",
   ".ed-team-index",
-  ".hw-part-spec",
   ".json-code",
 ].join(",");
 
@@ -43,13 +41,14 @@ function shouldSkipText(raw: string): boolean {
   // Must contain at least two letters
   const letters = trimmed.match(/[A-Za-zÀ-ÿ]/g);
   if (!letters || letters.length < 2) return true;
-  // Skip pure measurements, units, timestamps, numbers, equations, or short technical codes
+  // Skip pure measurements, units, currency amounts, timestamps, numbers, equations, or short technical codes
   if (
     /^[\d\s.,:%+\-–—/×÷=≈≤≥<>()[\]{}·•→←↑↓°±]+$/.test(trimmed) ||
     /^[\d.,]+\s*(W|VA|VAR|V|A|Hz|kWh|Wh|Rp|IDR|ms|s|min|mm|cm|m|%|dB|bps|MHz)$/i.test(
       trimmed,
     ) ||
-    /^(0x[0-9a-f]+|GPIO\s*\d+|V\s*≈\s*W\s*×\s*H|PZEM-004T|ESP32|WIB|NMF|NILM|LED|LCD|CSV|PDF|PNG|GLB|STEP)$/i.test(
+    /^(Rp\.?\s*-?[\d.,]+(\s*\/\s*kWh)?|-?[\d.,]+\s*Rp)$/i.test(trimmed) ||
+    /^(0x[0-9a-f]+|GPIO\s*\d+|V\s*≈\s*W\s*×\s*H|PZEM-004T|ESP32|WIB|NMF|NILM|LED|LCD|CSV|PDF|PNG|GLB|STEP|UART2|ADC)$/i.test(
       trimmed,
     )
   ) {
@@ -59,7 +58,7 @@ function shouldSkipText(raw: string): boolean {
 }
 
 function getCacheStorageKey(lang: LangCode) {
-  return `wattara_tr_v1_${lang}`;
+  return `wattara_tr_v3_${lang}`;
 }
 
 function readLangCache(lang: LangCode): Record<string, string> {
@@ -91,29 +90,52 @@ function applyPreservingSpaces(node: Text, original: string, translated: string)
   return nextVal;
 }
 
+interface TextState {
+  orig: string;
+  applied: string | null;
+}
+
 export default function PageTranslator() {
   const { lang } = useLanguage();
   const pathname = usePathname();
 
-  const originalsRef = useRef<WeakMap<Text, string>>(new WeakMap());
-  const appliedRef = useRef<WeakMap<Text, string>>(new WeakMap());
-  const attrOriginalsRef = useRef<WeakMap<Element, Record<string, string>>>(
-    new WeakMap(),
-  );
-  const attrAppliedRef = useRef<WeakMap<Element, Record<string, string>>>(
-    new WeakMap(),
-  );
+  const textStateRef = useRef<WeakMap<Text, TextState>>(new WeakMap());
+  const attrStateRef = useRef<
+    WeakMap<Element, Record<string, { orig: string; applied: string | null }>>
+  >(new WeakMap());
+  const titleStateRef = useRef<{ pathname: string; orig: string; applied: string | null }>({
+    pathname: "",
+    orig: "",
+    applied: null,
+  });
   const inFlightRef = useRef<Set<string>>(new Set());
+  const failCountRef = useRef<Map<string, number>>(new Map());
   const cacheRef = useRef<Partial<Record<LangCode, Record<string, string>>>>({});
   const runIdRef = useRef(0);
 
   useEffect(() => {
     const currentRun = ++runIdRef.current;
-    const originals = originalsRef.current;
-    const applied = appliedRef.current;
-    const attrOriginals = attrOriginalsRef.current;
-    const attrApplied = attrAppliedRef.current;
+    const textState = textStateRef.current;
+    const attrState = attrStateRef.current;
     const isMutatingRef = { active: false };
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // Track original document.title per route
+    if (titleStateRef.current.pathname !== pathname) {
+      titleStateRef.current = {
+        pathname,
+        orig: document.title,
+        applied: null,
+      };
+    } else if (
+      titleStateRef.current.applied !== null &&
+      document.title !== titleStateRef.current.applied &&
+      document.title !== titleStateRef.current.orig
+    ) {
+      titleStateRef.current.orig = document.title;
+      titleStateRef.current.applied = null;
+    }
 
     const collectTextNodes = (): Text[] => {
       const nodes: Text[] = [];
@@ -148,22 +170,28 @@ export default function PageTranslator() {
       try {
         const nodes = collectTextNodes();
         for (const node of nodes) {
-          if (!applied.has(node)) continue;
-          const orig = originals.get(node);
-          if (orig !== undefined && node.nodeValue !== orig) {
-            node.nodeValue = orig;
+          const st = textState.get(node);
+          if (!st || st.applied === null) continue;
+          if (node.nodeValue === st.applied && node.nodeValue !== st.orig) {
+            node.nodeValue = st.orig;
           }
-          applied.delete(node);
+          st.applied = null;
         }
         for (const { el, attr } of collectAttrTargets()) {
-          const appMap = attrApplied.get(el);
-          if (!appMap || !(attr in appMap)) continue;
-          const origMap = attrOriginals.get(el);
-          const origVal = origMap?.[attr];
-          if (origVal !== undefined && el.getAttribute(attr) !== origVal) {
-            el.setAttribute(attr, origVal);
+          const map = attrState.get(el);
+          const st = map?.[attr];
+          if (!st || st.applied === null) continue;
+          if (el.getAttribute(attr) === st.applied && el.getAttribute(attr) !== st.orig) {
+            el.setAttribute(attr, st.orig);
           }
-          delete appMap[attr];
+          st.applied = null;
+        }
+        if (
+          titleStateRef.current.applied !== null &&
+          document.title === titleStateRef.current.applied
+        ) {
+          document.title = titleStateRef.current.orig;
+          titleStateRef.current.applied = null;
         }
       } finally {
         isMutatingRef.active = false;
@@ -181,112 +209,123 @@ export default function PageTranslator() {
     }
     const langCache = cacheRef.current[lang]!;
 
-    const scanAndTranslate = async () => {
-      if (runIdRef.current !== currentRun) return;
+    /**
+     * Synchronously applies all known translations (static dictionary + session cache)
+     * across the ENTIRE live DOM and returns any unique strings still needing /api/translate.
+     */
+    const applyCachedAndCollectMissing = (): string[] => {
+      const missingSet = new Set<string>();
       const nodes = collectTextNodes();
       const attrTargets = collectAttrTargets();
-      const missingNodesByText = new Map<string, { node: Text; orig: string }[]>();
-      const missingAttrsByText = new Map<
-        string,
-        { el: Element; attr: "placeholder" | "title"; orig: string }[]
-      >();
 
       isMutatingRef.active = true;
       try {
         for (const node of nodes) {
           const val = node.nodeValue ?? "";
-          let orig = originals.get(node);
-          const lastApplied = applied.get(node);
+          let st = textState.get(node);
 
-          // First encounter or React legitimately updated dynamic text
-          if (orig === undefined) {
+          if (!st) {
             if (shouldSkipText(val)) continue;
-            orig = val;
-            originals.set(node, orig);
-          } else if (lastApplied !== undefined && val !== lastApplied && val !== orig) {
+            st = { orig: val, applied: null };
+            textState.set(node, st);
+          } else if (val !== st.applied && val !== st.orig) {
+            // React legitimately updated this text node to fresh content
             if (shouldSkipText(val)) {
-              applied.delete(node);
+              textState.delete(node);
               continue;
             }
-            orig = val;
-            originals.set(node, orig);
+            st.orig = val;
+            st.applied = null;
           }
 
-          if (shouldSkipText(orig)) continue;
-
-          const trimmed = orig.trim();
-          const staticHit = lookupStaticTranslation(trimmed, lang);
-          if (staticHit !== undefined) {
-            const nextVal = applyPreservingSpaces(node, orig, staticHit);
-            applied.set(node, nextVal);
-            continue;
+          if (shouldSkipText(st.orig)) continue;
+          const trimmed = st.orig.trim();
+          const hit = lookupStaticTranslation(trimmed, lang) ?? langCache[trimmed];
+          if (hit !== undefined) {
+            st.applied = applyPreservingSpaces(node, st.orig, hit);
+          } else {
+            missingSet.add(trimmed);
           }
-
-          const cachedHit = langCache[trimmed];
-          if (cachedHit !== undefined) {
-            const nextVal = applyPreservingSpaces(node, orig, cachedHit);
-            applied.set(node, nextVal);
-            continue;
-          }
-
-          const arr = missingNodesByText.get(trimmed) ?? [];
-          arr.push({ node, orig });
-          missingNodesByText.set(trimmed, arr);
         }
 
-        // Also translate placeholder & title attributes
         for (const { el, attr } of attrTargets) {
           const val = el.getAttribute(attr) ?? "";
-          let origMap = attrOriginals.get(el);
-          if (!origMap) {
-            origMap = {};
-            attrOriginals.set(el, origMap);
+          let map = attrState.get(el);
+          if (!map) {
+            map = {};
+            attrState.set(el, map);
           }
-          let appMap = attrApplied.get(el);
-          if (!appMap) {
-            appMap = {};
-            attrApplied.set(el, appMap);
+          let st = map[attr];
+          if (!st) {
+            if (shouldSkipText(val)) continue;
+            st = { orig: val, applied: null };
+            map[attr] = st;
+          } else if (val !== st.applied && val !== st.orig) {
+            if (shouldSkipText(val)) {
+              delete map[attr];
+              continue;
+            }
+            st.orig = val;
+            st.applied = null;
           }
-          let orig = origMap[attr];
-          const lastApp = appMap[attr];
-          if (orig === undefined) {
-            orig = val;
-            origMap[attr] = orig;
-          } else if (lastApp !== undefined && val !== lastApp && val !== orig) {
-            orig = val;
-            origMap[attr] = orig;
-          }
-          if (shouldSkipText(orig)) continue;
-          const trimmed = orig.trim();
+
+          if (shouldSkipText(st.orig)) continue;
+          const trimmed = st.orig.trim();
           const hit = lookupStaticTranslation(trimmed, lang) ?? langCache[trimmed];
           if (hit !== undefined) {
             if (el.getAttribute(attr) !== hit) el.setAttribute(attr, hit);
-            appMap[attr] = hit;
-            continue;
+            st.applied = hit;
+          } else {
+            missingSet.add(trimmed);
           }
-          const arr = missingAttrsByText.get(trimmed) ?? [];
-          arr.push({ el, attr, orig });
-          missingAttrsByText.set(trimmed, arr);
+        }
+
+        // Also translate document.title (handles Next.js async <title> updates after route transitions)
+        if (
+          document.title &&
+          document.title !== titleStateRef.current.applied &&
+          document.title !== titleStateRef.current.orig
+        ) {
+          titleStateRef.current = {
+            pathname,
+            orig: document.title,
+            applied: null,
+          };
+        }
+        const origTitle = titleStateRef.current.orig.trim();
+        if (origTitle && !shouldSkipText(origTitle)) {
+          const hit = lookupStaticTranslation(origTitle, lang) ?? langCache[origTitle];
+          if (hit !== undefined) {
+            if (document.title !== hit) document.title = hit;
+            titleStateRef.current.applied = hit;
+          } else {
+            missingSet.add(origTitle);
+          }
         }
       } finally {
         isMutatingRef.active = false;
       }
 
-      const allMissingKeys = new Set<string>([
-        ...missingNodesByText.keys(),
-        ...missingAttrsByText.keys(),
-      ]);
-      const toFetch = Array.from(allMissingKeys).filter(
-        (t) => !inFlightRef.current.has(`${lang}::${t}`),
-      );
+      return Array.from(missingSet);
+    };
+
+    const scanAndTranslate = async () => {
+      if (runIdRef.current !== currentRun) return;
+      const missing = applyCachedAndCollectMissing();
+      const toFetch = missing.filter((t) => {
+        const key = `${lang}::${t}`;
+        if (inFlightRef.current.has(key)) return false;
+        if ((failCountRef.current.get(key) ?? 0) >= 3) return false;
+        return true;
+      });
       if (toFetch.length === 0) return;
 
-      // Batch in slices of 60 so large pages resolve quickly
       setTranslatingBusy(true);
+      let hadFailures = false;
       try {
-        for (let offset = 0; offset < toFetch.length; offset += 60) {
+        for (let offset = 0; offset < toFetch.length; offset += 50) {
           if (runIdRef.current !== currentRun) return;
-          const batch = toFetch.slice(offset, offset + 60);
+          const batch = toFetch.slice(offset, offset + 50);
           batch.forEach((t) => inFlightRef.current.add(`${lang}::${t}`));
           try {
             const res = await fetch("/api/translate", {
@@ -294,69 +333,77 @@ export default function PageTranslator() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ target: lang, texts: batch }),
             });
-            if (!res.ok) continue;
+            if (!res.ok) {
+              hadFailures = true;
+              batch.forEach((t) => {
+                const k = `${lang}::${t}`;
+                failCountRef.current.set(k, (failCountRef.current.get(k) ?? 0) + 1);
+              });
+              continue;
+            }
             const json = (await res.json()) as {
               translations?: Record<string, string>;
+              failed?: string[];
             };
             const map = json.translations ?? {};
+            const failedList = json.failed ?? [];
             if (runIdRef.current !== currentRun) return;
 
-            isMutatingRef.active = true;
-            try {
-              for (const [src, tr] of Object.entries(map)) {
-                langCache[src] = tr;
-                const targets = missingNodesByText.get(src);
-                if (targets) {
-                  for (const { node, orig } of targets) {
-                    if (!node.isConnected) continue;
-                    const currentOrig = originals.get(node);
-                    if (currentOrig !== orig) continue;
-                    const nextVal = applyPreservingSpaces(node, orig, tr);
-                    applied.set(node, nextVal);
-                  }
-                }
-                const aTargets = missingAttrsByText.get(src);
-                if (aTargets) {
-                  for (const { el, attr, orig } of aTargets) {
-                    if (!el.isConnected) continue;
-                    const currentOrig = attrOriginals.get(el)?.[attr];
-                    if (currentOrig !== orig) continue;
-                    el.setAttribute(attr, tr);
-                    const appMap = attrApplied.get(el) ?? {};
-                    appMap[attr] = tr;
-                    attrApplied.set(el, appMap);
-                  }
-                }
-              }
-            } finally {
-              isMutatingRef.active = false;
+            let updated = false;
+            for (const [src, tr] of Object.entries(map)) {
+              langCache[src] = tr;
+              failCountRef.current.delete(`${lang}::${src}`);
+              updated = true;
             }
-            writeLangCache(lang, langCache);
+            for (const f of failedList) {
+              hadFailures = true;
+              const k = `${lang}::${f}`;
+              failCountRef.current.set(k, (failCountRef.current.get(k) ?? 0) + 1);
+            }
+
+            if (updated) {
+              writeLangCache(lang, langCache);
+              // Apply to ALL currently live DOM nodes (never drops newly mounted nodes!)
+              applyCachedAndCollectMissing();
+            }
+          } catch {
+            hadFailures = true;
+            batch.forEach((t) => {
+              const k = `${lang}::${t}`;
+              failCountRef.current.set(k, (failCountRef.current.get(k) ?? 0) + 1);
+            });
           } finally {
             batch.forEach((t) => inFlightRef.current.delete(`${lang}::${t}`));
           }
         }
       } finally {
         if (runIdRef.current === currentRun) {
+          // Final sweep for any nodes that appeared while batches were in flight
+          const remaining = applyCachedAndCollectMissing();
+          if (remaining.length > 0 && !hadFailures) {
+            scheduleScan(140);
+          } else if (hadFailures && remaining.length > 0) {
+            if (retryTimer) clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => {
+              void scanAndTranslate();
+            }, 1300);
+          }
           setTranslatingBusy(false);
         }
       }
     };
 
-    // Initial scan on mount / lang change / route navigation
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const scheduleScan = (delay = 70) => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
+    const scheduleScan = (delay = 80) => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
         void scanAndTranslate();
       }, delay);
     };
 
     void scanAndTranslate();
-    // Follow-up sweep after dynamic/lazy components settle
-    const settleTimer = setTimeout(() => {
-      void scanAndTranslate();
-    }, 350);
+    // Follow-up sweeps after async API data / lazy components settle
+    const settle1 = setTimeout(() => void scanAndTranslate(), 400);
+    const settle2 = setTimeout(() => void scanAndTranslate(), 1400);
 
     const observer = new MutationObserver(() => {
       if (isMutatingRef.active) return;
@@ -367,11 +414,17 @@ export default function PageTranslator() {
       subtree: true,
       characterData: true,
     });
+    const titleEl = document.querySelector("head > title");
+    if (titleEl) {
+      observer.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    }
 
     return () => {
       observer.disconnect();
-      if (timer) clearTimeout(timer);
-      clearTimeout(settleTimer);
+      if (debounceTimer) clearTimeout(debounceTimer);
+      if (retryTimer) clearTimeout(retryTimer);
+      clearTimeout(settle1);
+      clearTimeout(settle2);
     };
   }, [lang, pathname]);
 

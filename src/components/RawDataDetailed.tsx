@@ -658,17 +658,17 @@ export default function RawDataDetailed({
                   </summary>
                   <div className="backend-sync-body">
                     <p>
-                      Endpoint query log historis per tanggal/menit di repository <code>BE-TopsGarden/controllers/device/pzemController.js</code> telah diperbarui.
+                      Endpoint query log historis per tanggal/menit di repository <code data-no-translate="true">BE-TopsGarden/controllers/device/pzemController.js</code> telah diperbarui.
                     </p>
                     <p>
                       Jika Anda telah meng-update backend di server, pastikan proses PM2 telah dimuat ulang di server agar filter jam & tanggal historis aktif:
                     </p>
-                    <code>
+                    <code data-no-translate="true">
                       <Terminal size={12} style={{ display: "inline", marginRight: "6px" }} />
                       cd ~/BE-TopsGarden && git pull origin main && pm2 restart all
                     </code>
                     <p style={{ marginTop: "4px", fontSize: "11px", color: "var(--text-muted)" }}>
-                      Periksa status dengan <code>pm2 list</code> atau reload tanpa downtime dengan <code>pm2 reload all</code>.
+                      Periksa status dengan <code data-no-translate="true">pm2 list</code> atau reload tanpa downtime dengan <code data-no-translate="true">pm2 reload all</code>.
                     </p>
                   </div>
                 </details>

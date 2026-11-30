@@ -33,7 +33,7 @@ export default function GroundTruthEvaluator({
     }
   });
   const [actualIds, setActualIds] = useState<string[]>(["kipas_angin"]);
-  const [scenario, setScenario] = useState("Uji kombinasi nyata");
+  const [scenario, setScenario] = useState("");
   const [autoRecord, setAutoRecord] = useState(false);
   const [feedback, setFeedback] = useState("");
   const lastRecordedTs = useRef("");

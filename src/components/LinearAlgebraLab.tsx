@@ -661,11 +661,11 @@ export default function LinearAlgebraLab() {
                 {matrixAnalysis.rows[matrixAnalysis.mostSimilarPair.i].name} &amp;{" "}
                 {matrixAnalysis.rows[matrixAnalysis.mostSimilarPair.j].name}{" "}
                 memiliki{" "}
-                <code className="mono">
+                <code className="mono" data-no-translate="true">
                   cos θ = {matrixAnalysis.mostSimilarPair.cosine.toFixed(4)}
                 </code>{" "}
                 (sudut hanya{" "}
-                <code className="mono">
+                <code className="mono" data-no-translate="true">
                   {matrixAnalysis.mostSimilarPair.angleDeg.toFixed(2)}°
                 </code>
                 ). Keduanya hampir sejajar di ruang fitur [P, D], sehingga sulit
@@ -680,10 +680,10 @@ export default function LinearAlgebraLab() {
                 &amp;{" "}
                 {matrixAnalysis.rows[matrixAnalysis.mostOrthogonalPair.j].name}{" "}
                 membentuk sudut{" "}
-                <code className="mono">
+                <code className="mono" data-no-translate="true">
                   {matrixAnalysis.mostOrthogonalPair.angleDeg.toFixed(1)}°
                 </code>{" "}
-                (<code className="mono">
+                (<code className="mono" data-no-translate="true">
                   cos θ = {matrixAnalysis.mostOrthogonalPair.cosine.toFixed(3)}
                 </code>
                 ), sehingga paling mudah dibedakan oleh vektor [P, D].

@@ -567,7 +567,7 @@ export default memo(function HistoryVisualizations({
           <div className="history-share-legend">
             {shares.map((share) => (
               <div key={share.name}>
-                <span data-no-translate="true">
+                <span data-no-translate={minute ? "true" : undefined}>
                   <i style={{ background: share.color }} />
                   {share.name}
                 </span>

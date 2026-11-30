@@ -19,8 +19,6 @@ const PROTECTED_TERMS = [
   "KaTeX",
   "TB-1504",
   "CT 100A",
-  "Outbow Broco",
-  "Steker Broco",
   "Broco",
   "LM393",
   "IP65",
@@ -35,8 +33,23 @@ const PROTECTED_TERMS = [
   "kWh",
 ];
 
+// Normalize Indonesian domain slang/abbreviations before MT so accuracy stays crisp
+function normalizeDomainTerms(input: string): string {
+  return input
+    .replace(/\bALIN\b/g, "Aljabar Linier")
+    .replace(/\bCharger HP\b/gi, "Pengisi Daya Ponsel")
+    .replace(/\bHP\s*\/\s*Laptop\b/g, "Ponsel / Laptop")
+    .replace(/\bkosmu\b/gi, "kamar asramamu")
+    .replace(/\bkos\b/gi, "kamar asrama")
+    .replace(/\bSteker\b/g, "Colokan AC")
+    .replace(/\bOutbow\b/g, "Stopkontak Dinding")
+    .replace(/\bdaya non-?aktif\b/gi, "daya reaktif dan distorsi (non-aktif)")
+    .replace(/\bspasitas\b/gi, "kejarangan (sparsity)")
+    .replace(/\bSetrika termostat\b/gi, "Setrika siklus termostat");
+}
+
 // In-memory LRU translation cache shared across requests on the Node server
-const CACHE_LIMIT = 6000;
+const CACHE_LIMIT = 8000;
 const cache = new Map<string, string>();
 
 function cacheGet(key: string): string | undefined {
@@ -58,7 +71,7 @@ function cacheSet(key: string, val: string) {
 }
 
 function protectTerms(input: string): { masked: string; tokens: [string, string][] } {
-  let masked = input;
+  let masked = normalizeDomainTerms(input);
   const tokens: [string, string][] = [];
   for (let i = 0; i < PROTECTED_TERMS.length; i++) {
     const term = PROTECTED_TERMS[i];
@@ -79,51 +92,92 @@ function restoreTerms(input: string, tokens: [string, string][]): string {
   return out;
 }
 
-async function fetchGoogleTranslate(text: string, googleTarget: string): Promise<string> {
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchGoogleTranslate(
+  text: string,
+  googleTarget: string,
+): Promise<{ text: string; ok: boolean }> {
   const url =
     `https://translate.googleapis.com/translate_a/single?client=gtx&sl=id&tl=${encodeURIComponent(googleTarget)}&dt=t&q=${encodeURIComponent(text)}`;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 7000);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "Mozilla/5.0",
-      },
-    });
-    if (!res.ok) return text;
-    const data: unknown = await res.json();
-    if (!Array.isArray(data) || !Array.isArray(data[0])) return text;
-    return (data[0] as unknown[])
-      .map((seg) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
-      .join("");
-  } catch {
-    return text;
-  } finally {
-    clearTimeout(timeout);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+        },
+      });
+      clearTimeout(timeout);
+      if (res.status === 429 || res.status >= 500) {
+        if (attempt < 2) {
+          await sleep(450 * (attempt + 1));
+          continue;
+        }
+        return { text, ok: false };
+      }
+      if (!res.ok) return { text, ok: false };
+      const data: unknown = await res.json();
+      if (!Array.isArray(data) || !Array.isArray(data[0])) {
+        return { text, ok: false };
+      }
+      const joined = (data[0] as unknown[])
+        .map((seg) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
+        .join("");
+      return { text: joined, ok: true };
+    } catch {
+      clearTimeout(timeout);
+      if (attempt < 2) {
+        await sleep(450 * (attempt + 1));
+        continue;
+      }
+      return { text, ok: false };
+    }
   }
+  return { text, ok: false };
 }
+
+async function mapWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      await worker(items[idx]);
+    }
+  });
+  await Promise.all(runners);
+}
+
+const SEP_TEXT = "\n\n[[99173]]\n\n";
+const SEP_REGEX = /(?:\r?\n)*[\[\u3010\uFF3B]\s*[\[\u3010\uFF3B]?\s*9\s*9\s*1\s*7\s*3\s*[\]\u3011\uFF3D]?\s*[\]\u3011\uFF3D](?:\r?\n)*/;
 
 async function translateBatch(
   items: string[],
   googleTarget: string,
-): Promise<string[]> {
-  if (items.length === 0) return [];
-  if (items.length === 1) {
-    const { masked, tokens } = protectTerms(items[0]);
-    const translated = await fetchGoogleTranslate(masked, googleTarget);
-    return [restoreTerms(translated, tokens)];
-  }
+): Promise<{ ok: boolean; value: string }[]> {
+  const results: { ok: boolean; value: string }[] = items.map((s) => ({
+    ok: false,
+    value: s,
+  }));
+  if (items.length === 0) return results;
 
-  // Pack items into chunks under ~1600 encoded chars using a unique numeric marker
-  const results = new Array<string>(items.length);
+  // Pack items into safe chunks under ~1250 chars / max 12 items so separators stay intact
   const chunks: number[][] = [];
   let current: number[] = [];
   let charCount = 0;
 
   for (let i = 0; i < items.length; i++) {
-    const len = items[i].length + 20;
-    if (current.length > 0 && (charCount + len > 1400 || current.length >= 18)) {
+    const len = items[i].length + 24;
+    if (current.length > 0 && (charCount + len > 1250 || current.length >= 12)) {
       chunks.push(current);
       current = [];
       charCount = 0;
@@ -133,32 +187,53 @@ async function translateBatch(
   }
   if (current.length > 0) chunks.push(current);
 
-  await Promise.all(
-    chunks.map(async (indices) => {
-      const protectedList = indices.map((idx) => protectTerms(items[idx]));
-      const sep = "\n@@@9917@@@\n";
-      const joined = protectedList.map((p) => p.masked).join(sep);
-      const translatedJoined = await fetchGoogleTranslate(joined, googleTarget);
-      const parts = translatedJoined.split(/\s*@@@\s*9917\s*@@@\s*/);
+  // Max 3 concurrent upstream calls to avoid Google 429 rate-limiting
+  await mapWithConcurrency(chunks, 3, async (indices) => {
+    if (indices.length === 1) {
+      const idx = indices[0];
+      const { masked, tokens } = protectTerms(items[idx]);
+      const res = await fetchGoogleTranslate(masked, googleTarget);
+      if (res.ok) {
+        results[idx] = { ok: true, value: restoreTerms(res.text.trim(), tokens) };
+      }
+      return;
+    }
 
+    const protectedList = indices.map((idx) => protectTerms(items[idx]));
+    const joined = protectedList.map((p) => p.masked).join(SEP_TEXT);
+    const res = await fetchGoogleTranslate(joined, googleTarget);
+
+    if (res.ok) {
+      const parts = res.text.split(SEP_REGEX);
       if (parts.length === indices.length) {
         indices.forEach((origIdx, k) => {
-          results[origIdx] = restoreTerms(parts[k].trim(), protectedList[k].tokens);
+          results[origIdx] = {
+            ok: true,
+            value: restoreTerms(parts[k].trim(), protectedList[k].tokens),
+          };
         });
-      } else {
-        // Safe fallback: translate individually if upstream altered separators
-        await Promise.all(
-          indices.map(async (origIdx, k) => {
-            const single = await fetchGoogleTranslate(
-              protectedList[k].masked,
-              googleTarget,
-            );
-            results[origIdx] = restoreTerms(single.trim(), protectedList[k].tokens);
-          }),
-        );
+        return;
       }
-    }),
-  );
+    }
+
+    // Controlled sequential fallback (max 2 concurrent) if delimiter got altered
+    await mapWithConcurrency(
+      indices.map((origIdx, k) => ({ origIdx, k })),
+      2,
+      async ({ origIdx, k }) => {
+        const single = await fetchGoogleTranslate(
+          protectedList[k].masked,
+          googleTarget,
+        );
+        if (single.ok) {
+          results[origIdx] = {
+            ok: true,
+            value: restoreTerms(single.text.trim(), protectedList[k].tokens),
+          };
+        }
+      },
+    );
+  });
 
   return results;
 }
@@ -186,12 +261,13 @@ export async function POST(request: Request) {
       body.texts
         .filter((t): t is string => typeof t === "string")
         .map((t) => t.trim())
-        .filter((t) => t.length > 0 && t.length <= 1200),
+        .filter((t) => t.length > 0 && t.length <= 1500),
     ),
   ].slice(0, 80);
 
   const translations: Record<string, string> = {};
   const missing: string[] = [];
+  const failed: string[] = [];
 
   for (const text of uniqueTexts) {
     const cached = cacheGet(`${target}::${text}`);
@@ -205,19 +281,21 @@ export async function POST(request: Request) {
   if (missing.length > 0) {
     const translated = await translateBatch(missing, googleTarget);
     missing.forEach((src, i) => {
-      const out = translated[i] || src;
-      translations[src] = out;
-      if (out !== src || target === "en") {
-        cacheSet(`${target}::${src}`, out);
+      const entry = translated[i];
+      if (entry && entry.ok) {
+        translations[src] = entry.value;
+        cacheSet(`${target}::${src}`, entry.value);
+      } else {
+        failed.push(src);
       }
     });
   }
 
   return NextResponse.json(
-    { target, translations },
+    { target, translations, failed },
     {
       headers: {
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "no-store",
       },
     },
   );
