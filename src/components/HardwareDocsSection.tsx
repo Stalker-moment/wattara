@@ -1,9 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ZoomIn, ZoomOut, RotateCcw, Maximize2, X } from "lucide-react";
+import { Download, ZoomIn, ZoomOut, RotateCcw, Maximize2, X, Camera } from "lucide-react";
 
 type DocTab = "wiring" | "schematic" | "renders";
+
+const REAL_PHOTOS = [
+  {
+    src: "/hardware/wattara_real_power.jpg",
+    badge: "Foto Asli · Telemetri Aktif",
+    title: "Mode Monitoring Daya Real-Time",
+    caption:
+      "Unit Wattara terpasang aktif di dinding kamar kos — menampilkan 218,8 V · 1,10 A · 222 W · 50,0 Hz · 100,73 kWh · PF 0,93 serta bar kapasitas beban 49% langsung pada LCD 20×4.",
+  },
+  {
+    src: "/hardware/wattara_real_menu.jpg",
+    badge: "Foto Asli · Antarmuka Lokal",
+    title: "Menu Navigasi Keypad 4×3",
+    caption:
+      "Tampilan menu lokal (1. DEVICES · 25°C · 225 W) yang dapat dinavigasi langsung menggunakan tombol [4]<, [5]OK, dan [6]> tanpa perlu membuka aplikasi web.",
+  },
+];
 
 const PINOUT = [
   { subsystem: "PZEM-004T v3.0", pins: "GPIO 16 (RX2) · GPIO 17 (TX2)", bus: "UART2 · 9600 bps · 5V" },
@@ -51,7 +68,47 @@ export default function HardwareDocsSection() {
         };
 
   return (
-    <section className="hw-docs-section" aria-label="Dokumentasi Rangkaian & Skematik">
+    <>
+      {/* Real Physical As-Built Hardware Photos */}
+      <section className="hw-real-section" aria-label="Foto Prototipe Fisik Alat Jadi">
+        <div className="hw-docs-head">
+          <div>
+            <p className="eyebrow">Prototipe Fisik · Terpasang</p>
+            <h2>Foto Alat Jadi di Lapangan</h2>
+          </div>
+          <p className="muted hw-real-lead">
+            Dokumentasi langsung unit Wattara yang telah dirakit dan beroperasi aktif di kamar kos — bukan sekadar render 3D. Klik foto untuk memperbesar.
+          </p>
+        </div>
+
+        <div className="hw-real-grid">
+          {REAL_PHOTOS.map((photo) => (
+            <figure
+              key={photo.src}
+              className="hw-real-card"
+              onClick={() => setLightboxSrc({ src: photo.src, title: photo.title })}
+            >
+              <div className="hw-real-media">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.src} alt={photo.title} />
+                <span className="hw-real-badge">
+                  <Camera size={12} />
+                  {photo.badge}
+                </span>
+                <span className="hw-real-expand" aria-hidden="true">
+                  <Maximize2 size={14} />
+                </span>
+              </div>
+              <figcaption>
+                <strong>{photo.title}</strong>
+                <span>{photo.caption}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section className="hw-docs-section" aria-label="Dokumentasi Rangkaian & Skematik">
       <div className="hw-docs-head">
         <div>
           <p className="eyebrow">Dokumentasi Rangkaian</p>
@@ -259,5 +316,6 @@ export default function HardwareDocsSection() {
         </div>
       )}
     </section>
+    </>
   );
 }

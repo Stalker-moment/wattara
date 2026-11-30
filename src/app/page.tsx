@@ -57,10 +57,10 @@ const modules = [
   },
   {
     href: "/hardware",
-    title: "Inspeksi rangkaian dan model 3D perangkat.",
+    title: "Foto alat jadi, skematik, dan model 3D.",
     type: "05 · Perangkat keras & 3D",
     description:
-      "Putar model 3D prototipe Wattara v2 secara interaktif dengan Explode View, telusuri diagram kabel riil, dan unduh berkas skematik maupun CAD.",
+      "Lihat foto nyata prototipe Wattara yang terpasang di kamar kos, putar model 3D dengan Explode View, telusuri diagram kabel riil, dan unduh berkas skematik maupun CAD.",
     icon: Box,
     cta: "Buka inspektor 3D",
     cover: "hardware",
@@ -129,11 +129,18 @@ function Cover({ kind }: { kind: string }) {
           </div>
         </div>
       ) : kind === "hardware" ? (
-        <div className="cover-hardware">
+        <div className="cover-hardware cover-hardware-duo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/hardware/wattara_real_power.jpg"
+            alt="Foto Asli Prototipe Wattara Terpasang"
+            className="cover-hw-real"
+          />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/hardware/wattara_v2_3d_exploded.png"
             alt="Model 3D Exploded Prototipe Wattara v2"
+            className="cover-hw-3d"
           />
         </div>
       ) : (
@@ -174,7 +181,7 @@ function Cover({ kind }: { kind: string }) {
             : kind === "matrix"
               ? "Faktorisasi matriks nonnegatif"
               : kind === "hardware"
-                ? "Model 3D interaktif · Explode View · Skematik"
+                ? "Foto alat jadi · Model 3D Explode · Skematik"
                 : "Data terukur → pemeriksaan hasil"}
       </span>
     </div>

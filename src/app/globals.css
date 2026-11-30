@@ -5476,6 +5476,9 @@ pre {
   justify-content: center;
   padding: 16px 20px 40px;
 }
+.cover-hardware-duo {
+  gap: 12px;
+}
 .cover-hardware img {
   width: auto;
   height: auto;
@@ -5484,6 +5487,19 @@ pre {
   object-fit: contain;
   border-radius: 12px;
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cover-hardware-duo .cover-hw-real {
+  height: 196px;
+  width: 132px;
+  object-fit: cover;
+  object-position: center 48%;
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+.cover-hardware-duo .cover-hw-3d {
+  height: 196px;
+  max-width: calc(100% - 144px);
+  object-fit: cover;
 }
 .ed-module-card:hover .cover-hardware img {
   transform: scale(1.03);
@@ -5752,6 +5768,140 @@ pre {
   flex-shrink: 0;
 }
 
+/* Real Physical Prototype Photos Section on /hardware */
+.hw-real-section {
+  margin-top: 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.hw-real-lead {
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 0;
+}
+.hw-real-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.hw-real-card {
+  margin: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 22px;
+  overflow: hidden;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+  align-items: stretch;
+  transition:
+    transform 0.22s ease,
+    border-color 0.2s ease;
+}
+.hw-real-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-border);
+}
+.hw-real-media {
+  position: relative;
+  width: 100%;
+  min-height: 360px;
+  overflow: hidden;
+  background: var(--bg-code);
+}
+.hw-real-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+  display: block;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hw-real-card:hover .hw-real-media img {
+  transform: scale(1.025);
+}
+.hw-real-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(15, 16, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  color: #f4f4f6;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.hw-real-expand {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 16, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f4f4f6;
+  opacity: 0.9;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.hw-real-card:hover .hw-real-expand {
+  opacity: 1;
+  transform: scale(1.06);
+}
+.hw-real-card figcaption {
+  padding: 24px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+.hw-real-card figcaption strong {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+.hw-real-card figcaption span {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1040px) {
+  .hw-real-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .hw-real-card {
+    grid-template-columns: 1fr;
+  }
+  .hw-real-media {
+    height: 440px;
+  }
+  .hw-real-media img {
+    object-fit: contain;
+    padding: 12px;
+  }
+  .cover-hardware-duo .cover-hw-real {
+    width: 110px;
+    height: 170px;
+  }
+  .cover-hardware-duo .cover-hw-3d {
+    height: 170px;
+    max-width: calc(100% - 122px);
+  }
+}
+
 /* Hardware Docs: Wiring / Schematic / Renders / Pinout / Downloads */
 .hw-docs-section {
   margin-top: 36px;
@@ -6008,7 +6158,7 @@ pre {
   width: 100%;
   max-height: calc(92vh - 58px);
   object-fit: contain;
-  background: #f8f7f4;
+  background: var(--bg-code);
   display: block;
 }
 
