@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import {
+  getLoadedBundle,
+  loadLanguageBundle,
   lookupStaticTranslation,
   setTranslatingBusy,
   useLanguage,
@@ -41,14 +43,25 @@ function shouldSkipText(raw: string): boolean {
   // Must contain at least two letters
   const letters = trimmed.match(/[A-Za-zÀ-ÿ]/g);
   if (!letters || letters.length < 2) return true;
-  // Skip pure measurements, units, currency amounts, timestamps, numbers, equations, or short technical codes
+  // Skip pure measurements, units, currency amounts, timestamps, equations, or short technical identifiers
   if (
     /^[\d\s.,:%+\-–—/×÷=≈≤≥<>()[\]{}·•→←↑↓°±]+$/.test(trimmed) ||
     /^[\d.,]+\s*(W|VA|VAR|V|A|Hz|kWh|Wh|Rp|IDR|ms|s|min|mm|cm|m|%|dB|bps|MHz)$/i.test(
       trimmed,
     ) ||
     /^(Rp\.?\s*-?[\d.,]+(\s*\/\s*kWh)?|-?[\d.,]+\s*Rp)$/i.test(trimmed) ||
-    /^(0x[0-9a-f]+|GPIO\s*\d+|V\s*≈\s*W\s*×\s*H|PZEM-004T|ESP32|WIB|NMF|NILM|LED|LCD|CSV|PDF|PNG|GLB|STEP|UART2|ADC)$/i.test(
+    /^(0x[0-9a-f]+|GPIO\s*\d+|V\s*≈\s*W\s*×\s*H|PZEM-004T(\s+v[\d.]+)?|ESP32(\s+DevKit.*)?|Split-Core CT 100A|LCD 20×4 I²C|GPIO Digital 3,3V|\/ Wattara|\/ kWh|WIB\.?|NMF|NILM|LED|LCD|CSV|PDF|PNG|GLB|STEP|UART2|ADC|JSON|ONLINE|OFFLINE|PF|VA\]?|kWh\.?|kWh\s*\(|Watt|Wire|Clear|Idle|Null|Boolean|Precision|Recall|F1-Score|Macro F1-Score)$/i.test(
+      trimmed,
+    ) ||
+    /^:00\s*WIB$/i.test(trimmed) ||
+    /^\d{2}:\d{2}(\s*[–-]\s*\d{2}:\d{2})?(\s*WIB)?$/i.test(trimmed) ||
+    /^\(\d+\s*W\)$/i.test(trimmed) ||
+    /^(API\s+)?HTTP\s+\d+$/i.test(trimmed) ||
+    /^\d+\s*W\s*·\s*PF\s*[\d.,]+$/i.test(trimmed) ||
+    /^(W\s*·\s*D\s*=|P\s*\(W\)|D\s*\(VA\)|V\s*×\s*I|V\s*\(N\s*×\s*2\)|W\s*\(N\s*×\s*K\)|hₖ\s*∈\s*H|r\s*=\s*v\s*−\s*v̂|v\s*=\s*\[P,\s*D\]|‖V\s*−\s*WH‖_F|‖hₖ‖₂\s*\(VA\)|cos\s*θ\(hᵢ,\s*hⱼ\)|cos\s*φ|·\s*‖V−WH‖\s*=|·\s*Error²\s*=|·\s*nullity\s*=|rank\s*=|Iter\s+\d+(\s*→)?)$/i.test(
+      trimmed,
+    ) ||
+    /^(GPIO\s+\d+|UART2\s*·|I²C\s+0x|R:\s*\d+|S\s*=\s*V\s*×\s*I|E\[k\]\s*=|v\s*=\s*\[P\s*\/|P_rata\s*=)/.test(
       trimmed,
     )
   ) {
@@ -58,7 +71,7 @@ function shouldSkipText(raw: string): boolean {
 }
 
 function getCacheStorageKey(lang: LangCode) {
-  return `wattara_tr_v3_${lang}`;
+  return `wattara_tr_v4_${lang}`;
 }
 
 function readLangCache(lang: LangCode): Record<string, string> {
@@ -210,8 +223,9 @@ export default function PageTranslator() {
     const langCache = cacheRef.current[lang]!;
 
     /**
-     * Synchronously applies all known translations (static dictionary + session cache)
-     * across the ENTIRE live DOM and returns any unique strings still needing /api/translate.
+     * Synchronously applies all known translations (curated glossary + pre-compiled CDN bundle
+     * + dynamic pattern matchers + session fallback cache) across the ENTIRE live DOM.
+     * Returns only truly unknown strings (normally 0!).
      */
     const applyCachedAndCollectMissing = (): string[] => {
       const missingSet = new Set<string>();
@@ -280,7 +294,7 @@ export default function PageTranslator() {
           }
         }
 
-        // Also translate document.title (handles Next.js async <title> updates after route transitions)
+        // Also translate document.title
         if (
           document.title &&
           document.title !== titleStateRef.current.applied &&
@@ -311,21 +325,45 @@ export default function PageTranslator() {
 
     const scanAndTranslate = async () => {
       if (runIdRef.current !== currentRun) return;
-      const missing = applyCachedAndCollectMissing();
+
+      // Step 1: Instant 0ms pass using curated glossary + already-loaded bundle + dynamic patterns
+      let missing = applyCachedAndCollectMissing();
+
+      // Step 2: Load the pre-compiled static CDN JSON chunk once per language (~20 KB Brotli, ~20–50ms)
+      if (!getLoadedBundle(lang)) {
+        setTranslatingBusy(true);
+        try {
+          await loadLanguageBundle(lang);
+        } catch {
+          // Graceful fallback to /api/translate if chunk somehow fails
+        }
+        if (runIdRef.current !== currentRun) return;
+        missing = applyCachedAndCollectMissing();
+      }
+
+      // Step 3: Only call /api/translate for genuinely unseen strings (normally 0 calls!)
       const toFetch = missing.filter((t) => {
         const key = `${lang}::${t}`;
         if (inFlightRef.current.has(key)) return false;
-        if ((failCountRef.current.get(key) ?? 0) >= 3) return false;
+        if ((failCountRef.current.get(key) ?? 0) >= 2) return false;
         return true;
       });
-      if (toFetch.length === 0) return;
+      if (toFetch.length === 0) {
+        setTranslatingBusy(false);
+        return;
+      }
 
       setTranslatingBusy(true);
       let hadFailures = false;
       try {
-        for (let offset = 0; offset < toFetch.length; offset += 50) {
+        const batches: string[][] = [];
+        for (let offset = 0; offset < toFetch.length; offset += 25) {
+          batches.push(toFetch.slice(offset, offset + 25));
+        }
+
+        // Run up to 2 small fallback batches in parallel so even unseen strings stay fast
+        const runBatch = async (batch: string[]) => {
           if (runIdRef.current !== currentRun) return;
-          const batch = toFetch.slice(offset, offset + 50);
           batch.forEach((t) => inFlightRef.current.add(`${lang}::${t}`));
           try {
             const res = await fetch("/api/translate", {
@@ -339,7 +377,7 @@ export default function PageTranslator() {
                 const k = `${lang}::${t}`;
                 failCountRef.current.set(k, (failCountRef.current.get(k) ?? 0) + 1);
               });
-              continue;
+              return;
             }
             const json = (await res.json()) as {
               translations?: Record<string, string>;
@@ -363,7 +401,6 @@ export default function PageTranslator() {
 
             if (updated) {
               writeLangCache(lang, langCache);
-              // Apply to ALL currently live DOM nodes (never drops newly mounted nodes!)
               applyCachedAndCollectMissing();
             }
           } catch {
@@ -375,25 +412,28 @@ export default function PageTranslator() {
           } finally {
             batch.forEach((t) => inFlightRef.current.delete(`${lang}::${t}`));
           }
+        };
+
+        for (let i = 0; i < batches.length; i += 2) {
+          await Promise.all(batches.slice(i, i + 2).map(runBatch));
         }
       } finally {
         if (runIdRef.current === currentRun) {
-          // Final sweep for any nodes that appeared while batches were in flight
           const remaining = applyCachedAndCollectMissing();
           if (remaining.length > 0 && !hadFailures) {
-            scheduleScan(140);
+            scheduleScan(120);
           } else if (hadFailures && remaining.length > 0) {
             if (retryTimer) clearTimeout(retryTimer);
             retryTimer = setTimeout(() => {
               void scanAndTranslate();
-            }, 1300);
+            }, 1500);
           }
           setTranslatingBusy(false);
         }
       }
     };
 
-    const scheduleScan = (delay = 80) => {
+    const scheduleScan = (delay = 40) => {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         void scanAndTranslate();
@@ -402,12 +442,17 @@ export default function PageTranslator() {
 
     void scanAndTranslate();
     // Follow-up sweeps after async API data / lazy components settle
-    const settle1 = setTimeout(() => void scanAndTranslate(), 400);
-    const settle2 = setTimeout(() => void scanAndTranslate(), 1400);
+    const settle1 = setTimeout(() => void scanAndTranslate(), 350);
+    const settle2 = setTimeout(() => void scanAndTranslate(), 1200);
 
     const observer = new MutationObserver(() => {
       if (isMutatingRef.active) return;
-      scheduleScan(90);
+      // Fast synchronous apply when bundle is already warm so newly mounted UI never flashes Indonesian!
+      if (getLoadedBundle(lang)) {
+        const leftover = applyCachedAndCollectMissing();
+        if (leftover.length === 0) return;
+      }
+      scheduleScan(50);
     });
     observer.observe(document.body, {
       childList: true,

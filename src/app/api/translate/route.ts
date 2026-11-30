@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 
-const TARGET_MAP: Record<string, string> = {
-  en: "en",
-  ja: "ja",
-  ko: "ko",
-  zh: "zh-CN",
-  de: "de",
+export const maxDuration = 10;
+
+const TARGET_MAP: Record<string, { google: string; myMemory: string }> = {
+  en: { google: "en", myMemory: "en" },
+  ja: { google: "ja", myMemory: "ja" },
+  ko: { google: "ko", myMemory: "ko" },
+  zh: { google: "zh-CN", myMemory: "zh-CN" },
+  de: { google: "de", myMemory: "de" },
 };
 
 // Keep proper nouns and technical identifiers untranslated across languages
@@ -16,12 +18,15 @@ const PROTECTED_TERMS = [
   "Bounded NNLS",
   "Lee–Seung",
   "Lee-Seung",
+  "Three.js",
+  "WebGL",
   "KaTeX",
   "TB-1504",
   "CT 100A",
   "Broco",
   "LM393",
   "IP65",
+  "SMPS",
   "NILM",
   "NMF",
   "WIB",
@@ -33,23 +38,23 @@ const PROTECTED_TERMS = [
   "kWh",
 ];
 
-// Normalize Indonesian domain slang/abbreviations before MT so accuracy stays crisp
 function normalizeDomainTerms(input: string): string {
   return input
     .replace(/\bALIN\b/g, "Aljabar Linier")
     .replace(/\bCharger HP\b/gi, "Pengisi Daya Ponsel")
     .replace(/\bHP\s*\/\s*Laptop\b/g, "Ponsel / Laptop")
     .replace(/\bkosmu\b/gi, "kamar asramamu")
+    .replace(/\bkamar kos\b/gi, "kamar asrama")
     .replace(/\bkos\b/gi, "kamar asrama")
     .replace(/\bSteker\b/g, "Colokan AC")
     .replace(/\bOutbow\b/g, "Stopkontak Dinding")
-    .replace(/\bdaya non-?aktif\b/gi, "daya reaktif dan distorsi (non-aktif)")
-    .replace(/\bspasitas\b/gi, "kejarangan (sparsity)")
+    .replace(/\bdaya non-?aktif\b/gi, "daya nonaktif (reaktif dan distorsi)")
+    .replace(/\bspasitas\b/gi, "sparsitas")
     .replace(/\bSetrika termostat\b/gi, "Setrika siklus termostat");
 }
 
-// In-memory LRU translation cache shared across requests on the Node server
-const CACHE_LIMIT = 8000;
+// In-memory LRU translation cache shared across warm invocations
+const CACHE_LIMIT = 4000;
 const cache = new Map<string, string>();
 
 function cacheGet(key: string): string | undefined {
@@ -92,10 +97,6 @@ function restoreTerms(input: string, tokens: [string, string][]): string {
   return out;
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function fetchGoogleTranslate(
   text: string,
   googleTarget: string,
@@ -103,43 +104,71 @@ async function fetchGoogleTranslate(
   const url =
     `https://translate.googleapis.com/translate_a/single?client=gtx&sl=id&tl=${encodeURIComponent(googleTarget)}&dt=t&q=${encodeURIComponent(text)}`;
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: {
-          "User-Agent": "Mozilla/5.0",
-        },
-      });
-      clearTimeout(timeout);
-      if (res.status === 429 || res.status >= 500) {
-        if (attempt < 2) {
-          await sleep(450 * (attempt + 1));
-          continue;
-        }
-        return { text, ok: false };
-      }
-      if (!res.ok) return { text, ok: false };
-      const data: unknown = await res.json();
-      if (!Array.isArray(data) || !Array.isArray(data[0])) {
-        return { text, ok: false };
-      }
-      const joined = (data[0] as unknown[])
-        .map((seg) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
-        .join("");
-      return { text: joined, ok: true };
-    } catch {
-      clearTimeout(timeout);
-      if (attempt < 2) {
-        await sleep(450 * (attempt + 1));
-        continue;
-      }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 2800);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0",
+      },
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return { text, ok: false };
+    const data: unknown = await res.json();
+    if (!Array.isArray(data) || !Array.isArray(data[0])) {
       return { text, ok: false };
     }
+    const joined = (data[0] as unknown[])
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : ""))
+      .join("");
+    return { text: joined, ok: true };
+  } catch {
+    clearTimeout(timeout);
+    return { text, ok: false };
   }
-  return { text, ok: false };
+}
+
+async function fetchMyMemoryFallback(
+  text: string,
+  myMemoryTarget: string,
+): Promise<{ text: string; ok: boolean }> {
+  if (text.length > 480) return { text, ok: false };
+  const url =
+    `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=id|${encodeURIComponent(myMemoryTarget)}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3200);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (!res.ok) return { text, ok: false };
+    const data = (await res.json()) as {
+      responseStatus?: number;
+      responseData?: { translatedText?: string };
+    };
+    const translated = data?.responseData?.translatedText;
+    if (
+      data?.responseStatus === 200 &&
+      typeof translated === "string" &&
+      translated.trim().length > 0 &&
+      !translated.includes("MYMEMORY WARNING")
+    ) {
+      return { text: translated.trim(), ok: true };
+    }
+    return { text, ok: false };
+  } catch {
+    clearTimeout(timeout);
+    return { text, ok: false };
+  }
+}
+
+async function translateSingleWithFallback(
+  text: string,
+  targetCfg: { google: string; myMemory: string },
+): Promise<{ text: string; ok: boolean }> {
+  const g = await fetchGoogleTranslate(text, targetCfg.google);
+  if (g.ok) return g;
+  return fetchMyMemoryFallback(text, targetCfg.myMemory);
 }
 
 async function mapWithConcurrency<T>(
@@ -158,11 +187,12 @@ async function mapWithConcurrency<T>(
 }
 
 const SEP_TEXT = "\n\n[[99173]]\n\n";
-const SEP_REGEX = /(?:\r?\n)*[\[\u3010\uFF3B]\s*[\[\u3010\uFF3B]?\s*9\s*9\s*1\s*7\s*3\s*[\]\u3011\uFF3D]?\s*[\]\u3011\uFF3D](?:\r?\n)*/;
+const SEP_REGEX =
+  /(?:\r?\n)*[\[\u3010\uFF3B]\s*[\[\u3010\uFF3B]?\s*9\s*9\s*1\s*7\s*3\s*[\]\u3011\uFF3D]?\s*[\]\u3011\uFF3D](?:\r?\n)*/;
 
 async function translateBatch(
   items: string[],
-  googleTarget: string,
+  targetCfg: { google: string; myMemory: string },
 ): Promise<{ ok: boolean; value: string }[]> {
   const results: { ok: boolean; value: string }[] = items.map((s) => ({
     ok: false,
@@ -170,14 +200,13 @@ async function translateBatch(
   }));
   if (items.length === 0) return results;
 
-  // Pack items into safe chunks under ~1250 chars / max 12 items so separators stay intact
   const chunks: number[][] = [];
   let current: number[] = [];
   let charCount = 0;
 
   for (let i = 0; i < items.length; i++) {
     const len = items[i].length + 24;
-    if (current.length > 0 && (charCount + len > 1250 || current.length >= 12)) {
+    if (current.length > 0 && (charCount + len > 1100 || current.length >= 10)) {
       chunks.push(current);
       current = [];
       charCount = 0;
@@ -187,12 +216,11 @@ async function translateBatch(
   }
   if (current.length > 0) chunks.push(current);
 
-  // Max 3 concurrent upstream calls to avoid Google 429 rate-limiting
   await mapWithConcurrency(chunks, 3, async (indices) => {
     if (indices.length === 1) {
       const idx = indices[0];
       const { masked, tokens } = protectTerms(items[idx]);
-      const res = await fetchGoogleTranslate(masked, googleTarget);
+      const res = await translateSingleWithFallback(masked, targetCfg);
       if (res.ok) {
         results[idx] = { ok: true, value: restoreTerms(res.text.trim(), tokens) };
       }
@@ -201,7 +229,7 @@ async function translateBatch(
 
     const protectedList = indices.map((idx) => protectTerms(items[idx]));
     const joined = protectedList.map((p) => p.masked).join(SEP_TEXT);
-    const res = await fetchGoogleTranslate(joined, googleTarget);
+    const res = await fetchGoogleTranslate(joined, targetCfg.google);
 
     if (res.ok) {
       const parts = res.text.split(SEP_REGEX);
@@ -216,14 +244,14 @@ async function translateBatch(
       }
     }
 
-    // Controlled sequential fallback (max 2 concurrent) if delimiter got altered
+    // Fast fallback per item via MyMemory if Google rate-limits Vercel's IP or alters delimiter
     await mapWithConcurrency(
       indices.map((origIdx, k) => ({ origIdx, k })),
-      2,
+      3,
       async ({ origIdx, k }) => {
-        const single = await fetchGoogleTranslate(
+        const single = await fetchMyMemoryFallback(
           protectedList[k].masked,
-          googleTarget,
+          targetCfg.myMemory,
         );
         if (single.ok) {
           results[origIdx] = {
@@ -247,8 +275,8 @@ export async function POST(request: Request) {
   }
 
   const target = typeof body.target === "string" ? body.target : "";
-  const googleTarget = TARGET_MAP[target];
-  if (!googleTarget) {
+  const targetCfg = TARGET_MAP[target];
+  if (!targetCfg) {
     return NextResponse.json({ error: "Unsupported target language" }, { status: 400 });
   }
 
@@ -263,7 +291,7 @@ export async function POST(request: Request) {
         .map((t) => t.trim())
         .filter((t) => t.length > 0 && t.length <= 1500),
     ),
-  ].slice(0, 80);
+  ].slice(0, 30);
 
   const translations: Record<string, string> = {};
   const missing: string[] = [];
@@ -279,7 +307,7 @@ export async function POST(request: Request) {
   }
 
   if (missing.length > 0) {
-    const translated = await translateBatch(missing, googleTarget);
+    const translated = await translateBatch(missing, targetCfg);
     missing.forEach((src, i) => {
       const entry = translated[i];
       if (entry && entry.ok) {
