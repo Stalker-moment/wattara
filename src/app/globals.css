@@ -6261,3 +6261,769 @@ pre {
     height: 11px;
   }
 }
+
+
+/* ==========================================================================
+   Calibration Training Accuracy Proof & Adaptive Live Verification
+   ========================================================================== */
+.calibration-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cal-trust-strip {
+  margin-top: 4px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-code);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cal-trust-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--success);
+}
+.cal-trust-strip p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+.cal-proof-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  margin-top: 2px;
+}
+.cal-proof-link:hover {
+  text-decoration: underline;
+}
+.cal-preset-field {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cal-preset-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.cal-preset-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.calibration button.cal-preset-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 11px;
+  min-height: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-code);
+  color: var(--text-primary);
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.calibration button.cal-preset-pill strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+.calibration button.cal-preset-pill small {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.calibration button.cal-preset-pill[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.calibration button.cal-preset-pill[aria-pressed="true"] strong {
+  color: var(--accent);
+}
+.cal-preset-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.cal-live-proof {
+  grid-column: 1 / -1;
+  border: 1px solid var(--border-default);
+  background: var(--bg-code);
+  border-radius: 12px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cal-live-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.cal-live-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.cal-live-badge.is-verified {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.cal-live-badge.is-extend {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.cal-live-badge.is-rejected {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+.cal-live-svg {
+  width: 100%;
+  height: 96px;
+  display: block;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+.cal-live-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.cal-live-metrics > div {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cal-live-metrics span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.cal-live-metrics strong {
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+.cal-live-reason {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+/* Calibration Validation Proof Panel (/teori#validasi-training) */
+.cal-proof-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.cal-proof-panel .overline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-verdict-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.cal-verdict-card {
+  padding: 15px 17px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-code);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cal-verdict-card.is-pass {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border-subtle));
+  background: color-mix(in srgb, var(--success-bg) 52%, var(--bg-surface));
+}
+.cal-verdict-card.is-guard {
+  border-color: color-mix(in srgb, var(--warning) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--warning-bg) 48%, var(--bg-surface));
+}
+.cal-verdict-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.cal-verdict-card.is-pass .cal-verdict-head {
+  color: var(--success);
+}
+.cal-verdict-card.is-guard .cal-verdict-head {
+  color: var(--warning);
+}
+.cal-verdict-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+.cal-bench-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.cal-bench-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-code);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.cal-bench-btn:hover {
+  border-color: var(--border-default);
+}
+.cal-bench-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.cal-bench-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.cal-bench-btn.is-steady .cal-bench-dot {
+  background: var(--success);
+}
+.cal-bench-btn.is-moderate .cal-bench-dot {
+  background: var(--warning);
+}
+.cal-bench-btn.is-cycling .cal-bench-dot {
+  background: var(--danger);
+}
+.cal-bench-btn strong {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.cal-bench-btn small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+.cal-bench-tag {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cal-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-code);
+}
+.cal-slider-wrap {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cal-slider-wrap > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.cal-slider-wrap > div span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-slider-wrap input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.cal-size-toggle {
+  display: inline-flex;
+  gap: 6px;
+}
+.cal-size-toggle button {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cal-size-toggle button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.cal-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cal-kpi-strip > div {
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cal-kpi-strip span {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.cal-kpi-strip strong {
+  font-size: 17px;
+  color: var(--text-primary);
+}
+.cal-kpi-strip small {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.is-good {
+  color: var(--success) !important;
+}
+.is-bad {
+  color: var(--danger) !important;
+}
+.cal-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.cal-chart-card {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cal-chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cal-chart-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.cal-chart-head p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.cal-gate-pill {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.cal-gate-pill.is-ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.cal-gate-pill.is-reject {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger);
+}
+.cal-svg-wrap {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-code);
+  padding: 6px;
+}
+.cal-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.cal-grid-line {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+.cal-axis-label {
+  fill: var(--text-muted);
+  font-size: 10px;
+  font-family: var(--font-mono), monospace;
+}
+.cal-axis-label.is-bold {
+  fill: var(--accent);
+  font-weight: 700;
+}
+.cal-window-box {
+  fill: color-mix(in srgb, var(--accent) 9%, transparent);
+  stroke: color-mix(in srgb, var(--accent) 40%, transparent);
+  stroke-width: 1;
+}
+.cal-gate-band-ok {
+  fill: color-mix(in srgb, var(--success) 7%, transparent);
+}
+.cal-gate-band-bad {
+  fill: color-mix(in srgb, var(--danger) 9%, transparent);
+}
+.cal-ci-band {
+  fill: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.cal-gate-line {
+  stroke: var(--danger);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.55;
+}
+.cal-ref-line {
+  stroke: var(--text-muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 3;
+}
+.cal-trace-line {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  opacity: 0.85;
+}
+.cal-win-med-line {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+.cal-pt-window {
+  fill: var(--accent);
+  stroke: var(--bg-surface);
+  stroke-width: 1;
+}
+.cal-pt-breach {
+  fill: var(--danger);
+  stroke: var(--bg-surface);
+  stroke-width: 1.2;
+}
+.cal-target-line {
+  stroke: var(--success);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+.cal-target-label {
+  fill: var(--success);
+  font-size: 10px;
+  font-weight: 600;
+}
+.cal-n15-line {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-dasharray: 5 3;
+}
+.cal-n15-label {
+  fill: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--font-mono), monospace;
+}
+.cal-rme-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.3;
+}
+.cal-p95-line {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+}
+.cal-rme-pt {
+  fill: var(--accent);
+  stroke: var(--bg-surface);
+  stroke-width: 1.2;
+}
+.cal-p95-pt {
+  fill: var(--danger);
+  stroke: var(--bg-surface);
+  stroke-width: 1.2;
+}
+.cal-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.cal-legend-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-legend-row i {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+.cal-sw-trace {
+  background: var(--text-secondary);
+}
+.cal-sw-med,
+.cal-sw-rme {
+  background: var(--accent);
+}
+.cal-sw-ref {
+  border-top: 2px dashed var(--text-muted);
+  height: 0 !important;
+}
+.cal-sw-gate,
+.cal-sw-p95 {
+  border-top: 2px dashed var(--danger);
+  height: 0 !important;
+}
+.cal-sw-target {
+  border-top: 2px dashed var(--success);
+  height: 0 !important;
+}
+
+/* Spike immunity stress test */
+.cal-spike-box {
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-code);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cal-spike-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.cal-spike-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.cal-spike-head p {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  max-width: 640px;
+}
+.cal-spike-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cal-spike-toggle {
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cal-spike-toggle.is-active {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--bg-surface));
+  color: var(--danger);
+}
+.cal-spike-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  min-width: 130px;
+}
+.cal-spike-slider input[type="range"] {
+  accent-color: var(--danger);
+}
+.cal-spike-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.cal-spike-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cal-spike-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.cal-bar-track {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+.cal-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms ease;
+}
+.cal-bar-fill.is-median {
+  background: var(--success);
+}
+.cal-bar-fill.is-mean {
+  background: var(--danger);
+}
+
+/* Benchmark Summary Table */
+.cal-table-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cal-table-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.cal-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+.cal-proof-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  min-width: 780px;
+}
+.cal-proof-table th,
+.cal-proof-table td {
+  padding: 11px 13px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+.cal-proof-table th {
+  background: var(--bg-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.cal-proof-table tbody tr {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.cal-proof-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.cal-proof-table tbody tr.is-selected {
+  background: color-mix(in srgb, var(--accent-bg) 55%, transparent);
+}
+.cal-proof-table td strong {
+  display: block;
+  color: var(--text-primary);
+}
+.cal-proof-table td small {
+  display: block;
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.cal-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cal-status-chip.is-ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.cal-status-chip.is-warn {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.cal-status-chip.is-reject {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+@media (max-width: 1020px) {
+  .cal-bench-pills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cal-charts-grid,
+  .cal-verdict-grid {
+    grid-template-columns: 1fr;
+  }
+  .cal-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .cal-bench-pills,
+  .cal-kpi-strip,
+  .cal-live-metrics {
+    grid-template-columns: 1fr;
+  }
+  .cal-preset-row {
+    grid-template-columns: 1fr;
+  }
+}

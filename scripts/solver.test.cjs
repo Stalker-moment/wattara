@@ -841,3 +841,106 @@ test("aggregateMinutelyCurrent computes sample-count-weighted average current an
   assert.equal(res.complete, true);
   assert.equal(aggregateMinutelyCurrent({ minutes: [] }).current, null);
 });
+
+test("calibrationStats: Student-t RME_95% and minimum sample size formulas match exact theory", () => {
+  const {
+    studentTCritical95,
+    minimumSamplesForTargetRme,
+    analyzeCalibrationSamples,
+  } = load("./src/lib/calibrationStats.ts");
+  // df = 14 (n = 15) -> t_{0.975, 14} = 2.145
+  assert.ok(Math.abs(studentTCritical95(14) - 2.145) < 1e-6);
+  // Steady load with CV = 2% needs <= 7 samples for ±2% RME_95% (n=15 easily suffices)
+  const nSteady = minimumSamplesForTargetRme(2.0, 2.0);
+  assert.ok(nSteady <= 8, `Expected n_min <= 8 for CV=2%, got ${nSteady}`);
+  // Moderate load with CV = 5% needs ~27 samples for ±2% RME_95%
+  const nMod = minimumSamplesForTargetRme(5.0, 2.0);
+  assert.ok(nMod >= 25 && nMod <= 30, `Expected 25..30 for CV=5%, got ${nMod}`);
+
+  const sample15 = Array.from({ length: 15 }, (_, i) => ({
+    p: 52 + (i % 3 - 1) * 0.6,
+    d: 22.1,
+  }));
+  const summary = analyzeCalibrationSamples(sample15);
+  assert.equal(summary.sampleCount, 15);
+  assert.equal(summary.passesStabilityGate, true);
+  assert.equal(summary.verdict, "verified");
+  assert.ok(summary.rme95Percent < 1.0);
+});
+
+test("calibrationStats: real PZEM-004T steady loads verify n=15 while cycling iron is 100% rejected by spread gate", () => {
+  const {
+    REAL_TRAINING_BENCHMARKS,
+    evaluateBenchmark,
+  } = load("./src/lib/calibrationStats.ts");
+  assert.equal(REAL_TRAINING_BENCHMARKS.length, 4);
+
+  const byId = Object.fromEntries(
+    REAL_TRAINING_BENCHMARKS.map((b) => [b.id, evaluateBenchmark(b)]),
+  );
+
+  // Steady real loads: n=15 achieves RME_95% < 1.0%, 0% false rejection
+  for (const id of ["laptop_52w", "laptop_69w", "ripple_53w"]) {
+    const ev = byId[id];
+    assert.ok(ev.at15.meanRme95Percent < 1.0, `${id} RME95=${ev.at15.meanRme95Percent}`);
+    assert.ok(ev.at15.p95EmpErrorPercent <= 2.1, `${id} P95=${ev.at15.p95EmpErrorPercent}`);
+    assert.equal(ev.at15.gateRejectionRatePercent, 0);
+    // Monotonic RME tightening as sample count grows
+    const rme3 = ev.convergence.find((c) => c.n === 3).meanRme95Percent;
+    const rme15 = ev.at15.meanRme95Percent;
+    const rme30 = ev.at30.meanRme95Percent;
+    assert.ok(rme3 > rme15 && rme15 > rme30);
+  }
+
+  // Thermostat cycling iron: n=15 is NOT sufficient and 100% of rolling windows are rejected by >25% spread gate
+  const iron = byId.iron_cycle;
+  assert.ok(iron.referenceCvPercent > 30);
+  assert.ok(iron.at15.p95EmpErrorPercent > 40);
+  assert.equal(iron.at15.gateRejectionRatePercent, 100);
+});
+
+test("calibrationStats: median estimator resists +180% inrush spike vs mean corruption", () => {
+  const {
+    REAL_TRAINING_BENCHMARKS,
+    evaluateSpikeImmunity,
+  } = load("./src/lib/calibrationStats.ts");
+  for (const b of REAL_TRAINING_BENCHMARKS.slice(0, 3)) {
+    const res = evaluateSpikeImmunity(
+      b.samples.map((s) => s.p),
+      15,
+      2.8,
+    );
+    assert.ok(
+      res.medianShiftPercent < 1.0,
+      `${b.id}: median shifted ${res.medianShiftPercent}%`,
+    );
+    assert.ok(
+      res.meanShiftPercent > 11.0,
+      `${b.id}: expected mean corruption > 11%, got ${res.meanShiftPercent}%`,
+    );
+  }
+});
+
+test("calibrationMeta on calibrated signatures passes validSignatures and JSON import", () => {
+  const { validSignatures } = load("./src/lib/loadSolver.ts");
+  const { parseImportedSignatures } = load("./src/lib/calibrationStorage.ts");
+  const withMeta = [
+    ...DEFAULT_SIGNATURES.filter((s) => s.applianceId !== "charger_laptop"),
+    {
+      applianceId: "charger_laptop",
+      mode: "Stabil 52 W",
+      power: 51.9,
+      nonActive: 22.1,
+      tolerance: 0.09,
+      calibrated: true,
+      calibrationMeta: {
+        sampleCount: 15,
+        cvPercent: 1.46,
+        rme95Percent: 0.7,
+        spreadPercent: 3.6,
+      },
+    },
+  ];
+  assert.equal(validSignatures(withMeta), true);
+  assert.equal(parseImportedSignatures(JSON.stringify(withMeta)).ok, true);
+});

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import ModuleHeader from "@/components/ModuleHeader";
 import AcademicFormulas from "@/components/AcademicFormulas";
 import LinearAlgebraLab from "@/components/LinearAlgebraLab";
+import CalibrationValidationProof from "@/components/CalibrationValidationProof";
 import LessonNav from "@/components/LessonNav";
 
 export const metadata: Metadata = {
@@ -47,6 +48,8 @@ export default function TeoriPage() {
       </aside>
 
       <LinearAlgebraLab />
+
+      <CalibrationValidationProof />
 
       <AcademicFormulas />
 

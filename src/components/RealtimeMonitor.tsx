@@ -1,7 +1,8 @@
 "use client";
 import { mergePowerSamples, type PowerSample } from "@/lib/monitorHistory";
 import CustomSelect from "./inputs/CustomSelect";
-import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Pause,
@@ -16,8 +17,16 @@ import {
   Upload,
   Trash2,
   X,
+  ShieldCheck,
+  ArrowUpRight,
 } from "lucide-react";
 import GroundTruthEvaluator from "./GroundTruthEvaluator";
+import {
+  CALIBRATION_PRESETS,
+  CALIBRATION_STABILITY_GATE,
+  analyzeCalibrationSamples,
+  type CalibrationSampleTarget,
+} from "@/lib/calibrationStats";
 import {
   clearStoredSignatures,
   loadStoredSignatures,
@@ -61,10 +70,6 @@ const labels = {
   unknown: "Belum dikenali",
   stale: "Data lama",
 };
-const median = (values: number[]) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-};
 export default function RealtimeMonitor() {
   const chartTheme = useChartTheme();
   const { lang } = useLanguage();
@@ -80,12 +85,18 @@ export default function RealtimeMonitor() {
   );
   const [selected, setSelected] = useState("kipas_angin"),
     [mode, setMode] = useState("Nominal"),
+    [targetSamples, setTargetSamples] = useState<CalibrationSampleTarget>(15),
     [capturing, setCapturing] = useState(false),
     [samples, setSamples] = useState<{ p: number; d: number }[]>([]),
     [notice, setNotice] = useState("");
   const captureRef = useRef(false),
+    targetSamplesRef = useRef<CalibrationSampleTarget>(15),
     lastTimestamp = useRef(""),
     importInputRef = useRef<HTMLInputElement>(null);
+  const liveCalStats = useMemo(
+    () => analyzeCalibrationSamples(samples),
+    [samples],
+  );
   const [now, setNow] = useState(0);
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -160,7 +171,10 @@ export default function RealtimeMonitor() {
         );
         if (captureRef.current)
           setSamples((prev) =>
-            [...prev, { p: t.powerWatt, d: t.reactivePowerVAR }].slice(0, 15),
+            [...prev, { p: t.powerWatt, d: t.reactivePowerVAR }].slice(
+              0,
+              targetSamplesRef.current,
+            ),
           );
       }
     } catch (e) {
@@ -194,31 +208,39 @@ export default function RealtimeMonitor() {
     !!data && !error && data.status === "ONLINE" && age < 30 && !paused;
   const t = data?.telemetry,
     fit = data?.inference;
+  function selectTargetSamples(n: CalibrationSampleTarget) {
+    targetSamplesRef.current = n;
+    setTargetSamples(n);
+    setSamples((prev) => prev.slice(0, n));
+  }
   function saveCalibration() {
-    if (samples.length < 15) return;
-    const power = median(samples.map((s) => s.p)),
-      d = median(samples.map((s) => s.d));
-    if (power < 0.5) {
+    if (samples.length < targetSamples) return;
+    const stats = analyzeCalibrationSamples(samples);
+    if (stats.medianPower < 0.5) {
       setNotice(
         "Daya terlalu kecil. Pastikan hanya perangkat target yang menyala.",
       );
       return;
     }
-    const spread =
-      Math.max(...samples.map((s) => Math.abs(s.p - power))) / power;
-    if (spread > 0.25) {
+    if (!stats.passesStabilityGate) {
       setNotice(
-        "Beban belum stabil. Rekam ulang saat daya stabil, atau pisahkan mode operasinya.",
+        `Beban belum stabil (sebaran ${stats.maxSpreadPercent.toFixed(1)}% > batas 25%). Rekam ulang saat daya stabil, tambah ke 30–60 sampel, atau pisahkan mode operasinya.`,
       );
       return;
     }
     const signature: Signature = {
       applianceId: selected,
       mode: mode.trim() || "Nominal",
-      power,
-      nonActive: d,
-      tolerance: Math.max(0.06, Math.min(0.25, spread + 0.05)),
+      power: stats.medianPower,
+      nonActive: stats.medianNonActive,
+      tolerance: stats.derivedTolerance,
       calibrated: true,
+      calibrationMeta: {
+        sampleCount: stats.sampleCount,
+        cvPercent: Number(stats.cvPercent.toFixed(2)),
+        rme95Percent: Number(stats.rme95Percent.toFixed(2)),
+        spreadPercent: Number(stats.maxSpreadPercent.toFixed(1)),
+      },
     };
     const next = [
       ...profiles.filter(
@@ -241,7 +263,9 @@ export default function RealtimeMonitor() {
     captureRef.current = false;
     setCapturing(false);
     setSamples([]);
-    setNotice(`Profil ${signature.mode} tersimpan di browser ini.`);
+    setNotice(
+      `Profil ${signature.mode} (${stats.sampleCount} sampel · RME₉₅% ±${stats.rme95Percent.toFixed(2)}%) tersimpan di browser ini.`,
+    );
     void fetchData();
   }
   function reset() {
@@ -618,15 +642,32 @@ export default function RealtimeMonitor() {
         </p>
       </section>
       <section id="kalibrasi" className="panel calibration">
-        <div>
-          <span className="overline">04 / KALIBRASI</span>
+        <div className="calibration-intro">
+          <span className="overline">04 / KALIBRASI TERVERIFIKASI</span>
           <h2>Kenalkan beban kosmu.</h2>
           <p>
-            Lepaskan semua beban lain, lalu nyalakan satu perangkat. Rekam 15
-            sampel baru dalam kondisi stabil. Untuk laptop, buat mode “Baterai
-            penuh” dan “Mengisi baterai” secara terpisah. Profil tersimpan di
-            browser ini dan digunakan di monitor realtime.
+            Lepaskan semua beban lain, lalu nyalakan satu perangkat. Pilih{" "}
+            <strong>15 sampel (30 detik)</strong> untuk beban stabil (kipas,
+            laptop, charger) atau tingkatkan ke{" "}
+            <strong>30–60 sampel</strong> untuk beban beriak. Sistem menghitung
+            median, interval kepercayaan 95% Student-t, dan menolak otomatis
+            beban dengan sebaran &gt;25%.
           </p>
+          <div className="cal-trust-strip">
+            <div className="cal-trust-head">
+              <ShieldCheck size={15} />
+              <strong>Teruji pada 478 jendela nyata PZEM-004T</strong>
+            </div>
+            <p>
+              432 jendela beban stabil: margin galat 95% hanya{" "}
+              <span className="mono">±0,70%–0,95%</span> · 46/46 jendela
+              setrika siklis ditolak otomatis oleh gerbang 25%.
+            </p>
+            <Link href="/teori#validasi-training" className="cal-proof-link">
+              Lihat bukti grafik, kurva konvergensi &amp; uji lonjakan{" "}
+              <ArrowUpRight size={14} />
+            </Link>
+          </div>
         </div>
         <div className="calibration-form">
           <label>
@@ -653,6 +694,157 @@ export default function RealtimeMonitor() {
               placeholder="Contoh: Baterai penuh"
             />
           </label>
+          <div className="cal-preset-field">
+            <span className="cal-preset-label">
+              Target sampel training (adaptif sesuai kestabilan beban)
+            </span>
+            <div
+              className="cal-preset-row"
+              role="group"
+              aria-label="Target jumlah sampel kalibrasi"
+            >
+              {CALIBRATION_PRESETS.map((preset) => (
+                <button
+                  key={preset.n}
+                  type="button"
+                  className="cal-preset-pill"
+                  aria-pressed={targetSamples === preset.n}
+                  disabled={capturing && preset.n < samples.length}
+                  onClick={() => selectTargetSamples(preset.n)}
+                  title={preset.hint}
+                >
+                  <strong>{preset.n} sampel</strong>
+                  <small>{preset.durationLabel}</small>
+                </button>
+              ))}
+            </div>
+            <span className="cal-preset-hint">
+              {
+                CALIBRATION_PRESETS.find((p) => p.n === targetSamples)?.hint
+              }
+            </span>
+          </div>
+          {(capturing || samples.length > 0) && (
+            <div className="cal-live-proof" aria-live="polite">
+              <div className="cal-live-head">
+                <strong>
+                  Validasi Langsung ({samples.length}/{targetSamples} sampel)
+                </strong>
+                <span
+                  className={`cal-live-badge is-${liveCalStats.verdict}`}
+                >
+                  {liveCalStats.verdict === "verified"
+                    ? "Terverifikasi Akurat"
+                    : liveCalStats.verdict === "rejected"
+                      ? "Ditolak Otomatis (>25%)"
+                      : samples.length < targetSamples
+                        ? "Sedang Merekam..."
+                        : "Disarankan 30–60 Sampel"}
+                </span>
+              </div>
+              {samples.length >= 2 && (() => {
+                const pw = samples.map((s) => s.p);
+                const med = liveCalStats.medianPower;
+                const lo = Math.min(
+                  ...pw,
+                  med * (1 - CALIBRATION_STABILITY_GATE),
+                );
+                const hi = Math.max(
+                  ...pw,
+                  med * (1 + CALIBRATION_STABILITY_GATE),
+                );
+                const span = Math.max(2, hi - lo);
+                const yMin = Math.max(0, lo - span * 0.12);
+                const yMax = hi + span * 0.12;
+                const W = 420;
+                const H = 96;
+                const px = (i: number) =>
+                  14 + (i / Math.max(1, targetSamples - 1)) * (W - 28);
+                const py = (v: number) =>
+                  H - 12 - ((v - yMin) / Math.max(1e-6, yMax - yMin)) * (H - 24);
+                const ciLo = Math.max(
+                  yMin,
+                  med - liveCalStats.ci95HalfWidthWatt,
+                );
+                const ciHi = Math.min(
+                  yMax,
+                  med + liveCalStats.ci95HalfWidthWatt,
+                );
+                const pts = pw
+                  .map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`)
+                  .join(" ");
+                return (
+                  <svg
+                    viewBox={`0 0 ${W} ${H}`}
+                    className="cal-live-svg"
+                    role="img"
+                    aria-label="Grafik jejak sampel kalibrasi langsung dengan pita kepercayaan 95%"
+                  >
+                    <rect
+                      x={14}
+                      y={py(ciHi)}
+                      width={W - 28}
+                      height={Math.max(2, py(ciLo) - py(ciHi))}
+                      className="cal-ci-band"
+                    />
+                    <line
+                      x1={14}
+                      y1={py(med)}
+                      x2={W - 14}
+                      y2={py(med)}
+                      className="cal-win-med-line"
+                    />
+                    <polyline points={pts} className="cal-trace-line" />
+                    {pw.map((v, i) => (
+                      <circle
+                        key={i}
+                        cx={px(i)}
+                        cy={py(v)}
+                        r={2.8}
+                        className={
+                          med > 0 &&
+                          Math.abs(v - med) / med > CALIBRATION_STABILITY_GATE
+                            ? "cal-pt-breach"
+                            : "cal-pt-window"
+                        }
+                      />
+                    ))}
+                  </svg>
+                );
+              })()}
+              <div className="cal-live-metrics">
+                <div>
+                  <span>Median ± CI 95%</span>
+                  <strong className="mono">
+                    {liveCalStats.medianPower.toFixed(1)} ±{" "}
+                    {liveCalStats.ci95HalfWidthWatt.toFixed(2)} W
+                  </strong>
+                </div>
+                <div>
+                  <span>RME₉₅% / CV</span>
+                  <strong className="mono">
+                    ±{liveCalStats.rme95Percent.toFixed(2)}% /{" "}
+                    {liveCalStats.cvPercent.toFixed(2)}%
+                  </strong>
+                </div>
+                <div>
+                  <span>Sebaran Maks</span>
+                  <strong
+                    className={`mono ${liveCalStats.passesStabilityGate ? "is-good" : "is-bad"}`}
+                  >
+                    {liveCalStats.maxSpreadPercent.toFixed(1)}% / 25%
+                  </strong>
+                </div>
+                <div>
+                  <span>Saran n_min (±2%)</span>
+                  <strong className="mono">
+                    {liveCalStats.recommendedMinSamples} sampel
+                  </strong>
+                </div>
+              </div>
+              <p className="cal-live-reason">{liveCalStats.verdictReason}</p>
+            </div>
+          )}
           <div className="calibration-buttons">
             {capturing ? (
               <>
@@ -667,11 +859,11 @@ export default function RealtimeMonitor() {
                 </button>
                 <button
                   className="accent-button"
-                  disabled={samples.length < 15}
+                  disabled={samples.length < targetSamples}
                   onClick={saveCalibration}
                 >
-                  {samples.length < 15
-                    ? `Merekam ${samples.length}/15`
+                  {samples.length < targetSamples
+                    ? `Merekam ${samples.length}/${targetSamples}`
                     : "Simpan profil"}
                 </button>
               </>
@@ -686,7 +878,7 @@ export default function RealtimeMonitor() {
                   setNotice("");
                 }}
               >
-                Rekam perangkat ini
+                Rekam perangkat ini ({targetSamples} sampel)
               </button>
             )}
             <button onClick={download} title="Unduh profil kalibrasi">
@@ -730,7 +922,11 @@ export default function RealtimeMonitor() {
                       className="calibrated-mode-chip"
                     >
                       <strong>{appName}</strong> · {s.mode} (
-                      {s.power.toFixed(1)} W)
+                      {s.power.toFixed(1)} W
+                      {s.calibrationMeta
+                        ? ` · n=${s.calibrationMeta.sampleCount} · CI ±${s.calibrationMeta.rme95Percent.toFixed(1)}%`
+                        : ""}
+                      )
                       <button
                         type="button"
                         aria-label={`Hapus profil ${appName} ${s.mode}`}

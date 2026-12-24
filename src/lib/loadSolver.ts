@@ -1,5 +1,11 @@
 import { KOS_APPLIANCES } from "./apiConfig";
 
+export interface CalibrationMeta {
+  sampleCount: number;
+  cvPercent: number;
+  rme95Percent: number;
+  spreadPercent: number;
+}
 export interface Signature {
   applianceId: string;
   mode: string;
@@ -7,6 +13,7 @@ export interface Signature {
   nonActive: number;
   tolerance: number;
   calibrated?: boolean;
+  calibrationMeta?: CalibrationMeta;
 }
 export interface Measurement {
   power: number;
@@ -127,7 +134,18 @@ export function validSignatures(value: unknown): value is Signature[] {
         s.nonActive <= 5000 &&
         Number.isFinite(s.tolerance) &&
         s.tolerance >= 0.02 &&
-        s.tolerance <= 0.5,
+        s.tolerance <= 0.5 &&
+        (s.calibrationMeta === undefined ||
+          (typeof s.calibrationMeta === "object" &&
+            s.calibrationMeta !== null &&
+            Number.isFinite(s.calibrationMeta.sampleCount) &&
+            s.calibrationMeta.sampleCount >= 1 &&
+            Number.isFinite(s.calibrationMeta.cvPercent) &&
+            s.calibrationMeta.cvPercent >= 0 &&
+            Number.isFinite(s.calibrationMeta.rme95Percent) &&
+            s.calibrationMeta.rme95Percent >= 0 &&
+            Number.isFinite(s.calibrationMeta.spreadPercent) &&
+            s.calibrationMeta.spreadPercent >= 0)),
     )
   );
 }

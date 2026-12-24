@@ -280,6 +280,41 @@ export default function AcademicFormulas() {
           <strong>28,8% menjadi 0,3%</strong>.
         </div>
       </div>
+
+      {/* Persamaan 4: Validasi Statistik Kecukupan Sampel Kalibrasi (n=15 vs n=30-60) */}
+      <div className="glass-card rounded-2xl p-6 space-y-4">
+        <div className="flex items-center space-x-3">
+          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-500/20 text-[var(--success)] font-bold text-xs">
+            4
+          </span>
+          <h3 className="text-lg font-bold text-[var(--text-primary)]">
+            Validasi Statistik Ukuran Sampel Training Kalibrasi (Student-t 95%)
+          </h3>
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          Untuk menjamin vektor basis kalibrasi{" "}
+          <MathDisplay math="\mathbf{h}_k = [\mathrm{median}(P_{1:n}),\, \mathrm{median}(D_{1:n})]" display={false} />{" "}
+          tidak melenceng akibat ukuran sampel terlalu kecil atau beban siklis,
+          Wattara menghitung margin galat relatif pada tingkat kepercayaan 95%
+          (distribusi Student-<em>t</em>) serta gerbang stabilitas sebaran maksimum:
+        </p>
+
+        <div className="katex-box text-center">
+          <MathDisplay math="\mathrm{RME}_{95\%}(n) = t_{0.975,\,n-1}\cdot\frac{\mathrm{CV}}{\sqrt{n}}, \qquad n_{\min}(E) = \left\lceil\left(\frac{t_{0.975,\,n-1}\cdot\mathrm{CV}}{E}\right)^2\right\rceil, \qquad \max_{1\le i\le n}\frac{|P_i - \tilde{P}|}{\tilde{P}} \le 0.25" />
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          Untuk beban stabil (<MathDisplay math="\mathrm{CV} \le 5\%" display={false} />),{" "}
+          <MathDisplay math="n = 15" display={false} /> (30 detik pada interval 2 detik)
+          menghasilkan <MathDisplay math="\mathrm{RME}_{95\%} = \pm 0.70\%\text{--}0.95\%" display={false} />{" "}
+          pada 432 jendela uji nyata PZEM-004T. Untuk beban siklis (mis. setrika
+          termostat, <MathDisplay math="\mathrm{CV} = 35.25\%" display={false} />), gerbang
+          sebaran 25% menolak otomatis 100% (46/46 jendela) dan mengarahkan pengguna
+          memisahkan mode atau menambah durasi kalibrasi ke{" "}
+          <MathDisplay math="n = 30\text{--}60" display={false} />.
+        </p>
+      </div>
     </div>
   );
 }

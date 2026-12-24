@@ -49,3 +49,9 @@ next-env.d.ts
 /playwright-report/
 
 /artifacts/
+
+# Local-only academic draft archives & Drive submission staging copies
+deliverables/wattara-akademik/siap-kumpul/
+deliverables/wattara-akademik/.chart-data-*/
+deliverables/wattara-akademik/output/* v[0-9].*
+deliverables/wattara-akademik/output/Proposal Ide Wattara.pptx
